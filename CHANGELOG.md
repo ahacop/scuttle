@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10
 
 - A new Safari window no longer covers part of the column on its right. Safari tells macOS how narrow its windows go only once another app is active, so in 0.9 its column was laid out too narrow until then. A window that refuses a size, and whose limits macOS does not have yet, is now asked once more for a smaller size at once: if it comes back the same, that is its minimum, and its neighbours make room right away.
 
