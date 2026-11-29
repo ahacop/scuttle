@@ -50,10 +50,9 @@ final class SpaceSwitcher {
     private let dockProcess: () -> pid_t?
     private let spaceIDs: (DisplayID) -> [SpaceID]
     private let swipe: (Int32, Int32, DisplayID) -> Bool
-    private let slide: ((Int32, Int32, DisplayID, Double) -> Bool)?
+    private let slide: (Int32, Int32, DisplayID, Double) -> Bool
     private let clock: () -> UInt64
     private let pollAutomatically: Bool
-    private let batchMovement: Bool
     private var flights: [DisplayID: Flight] = [:]
     private var timer: Timer?
     // Cursor warping pumps the run loop. Neither polls nor reentrant requests may post inside a post.
@@ -77,12 +76,11 @@ final class SpaceSwitcher {
              ActivationFollower.noteOwnSwitch()
              return scuttle_switch_to_space_index(from, to, uuid.rawValue as CFString)
          },
-         slide: ((Int32, Int32, DisplayID, Double) -> Bool)? = !scuttle_can_slide_spaces() ? nil : { from, to, uuid, seconds in
+         slide: @escaping (Int32, Int32, DisplayID, Double) -> Bool = { from, to, uuid, seconds in
              ActivationFollower.noteOwnSwitch()
              return scuttle_slide_to_space_index(from, to, uuid.rawValue as CFString, seconds)
          },
          clock: @escaping () -> UInt64 = uptime, pollAutomatically: Bool = true,
-         batchMovement: Bool = scuttle_can_batch_space_swipes(),
          dockProcess: @escaping () -> pid_t? = {
              NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
          }) {
@@ -93,7 +91,6 @@ final class SpaceSwitcher {
         self.slide = slide
         self.clock = clock
         self.pollAutomatically = pollAutomatically
-        self.batchMovement = batchMovement
     }
 
     /// The logical target; nil after give-up so workspace hooks can settle the failed request.
@@ -106,8 +103,7 @@ final class SpaceSwitcher {
     /// Includes unacknowledged native movement whose logical request has timed out.
     var switching: Bool { !flights.isEmpty }
 
-    /// `slide`: the seconds to slide to the Space for, where slides can be made and it is the next one along; 0 cuts
-    /// to the Space.
+    /// `slide`: the seconds to slide to the Space for, where it is the next one along; 0 cuts to the Space.
     func request(_ target: SpaceID, on uuid: DisplayID, slide: Double = 0, landed: (() -> Void)? = nil) -> Bool {
         let previous = flights[uuid]?.request?.target
         if flights[uuid] == nil {
@@ -129,21 +125,20 @@ final class SpaceSwitcher {
             return finish(uuid, "switch: Space \(request.target) is not on display \(uuid)")
         }
         guard from != target else { return finish(uuid, "switch: display \(uuid) reached Space \(current)", landed: true) }
-        // Augmented gestures retain their fast, final-only redraw. Legacy gestures acknowledge each
-        // adjacent landing; neither form may replay or retarget its outstanding native movement.
-        let to = batchMovement ? target : from + (target > from ? 1 : -1)
+        // The whole movement goes in one batch, redrawn only at the end. It may not be replayed or retargeted
+        // while outstanding.
         // Only to the Space next door. The Dock draws every Space on the way, so a slide across several showed
         // each workspace in between flying past; macOS's own switch shows only the two. Further away is a cut.
-        let seconds = slide != nil && batchMovement && abs(to - from) == 1 ? request.slide : 0
-        flight.posted = spaces[to]
+        let seconds = abs(target - from) == 1 ? request.slide : 0
+        flight.posted = spaces[target]
         flight.postedAt = clock()
         flight.dockProcess = dockProcess()
         flight.slideOverAt = seconds > 0 ? flight.postedAt + UInt64(seconds * 1e9) + slideSettle : nil
         flights[uuid] = flight
         posting = true
-        let ok = seconds > 0 ? slide!(Int32(from + 1), Int32(to + 1), uuid, seconds) : swipe(Int32(from + 1), Int32(to + 1), uuid)
+        let ok = seconds > 0 ? slide(Int32(from + 1), Int32(target + 1), uuid, seconds) : swipe(Int32(from + 1), Int32(target + 1), uuid)
         posting = false
-        if !ok { finish(uuid, "switch: posting the swipe to Space \(to + 1) failed") }
+        if !ok { finish(uuid, "switch: posting the swipe to Space \(target + 1) failed") }
     }
 
     func poll() {

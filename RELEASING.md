@@ -27,7 +27,7 @@ Running it again without adding commits reuses the `Release X.Y` commit and retr
 
 ## Builds
 
-Release bundles use `swift build -c release --jobs 4 --arch arm64`, with the same flags for `--show-bin-path` rather than assuming a SwiftPM output directory. `scripts/bundle.sh --debug` stays native for local development. scuttle supports Apple silicon on macOS 15 or later; 0.13 was the last release for Intel Macs.
+Release bundles use `swift build -c release --jobs 4 --arch arm64`, with the same flags for `--show-bin-path` rather than assuming a SwiftPM output directory. `scripts/bundle.sh --debug` stays native for local development. scuttle supports Apple silicon on macOS 27 or later; 0.13 was the last release for Intel Macs and for macOS 15–26.
 
 `scripts/check-arch.sh path/to/scuttle.app` checks that scuttle's executable is arm64 alone and that the Sparkle framework, Autoupdate, Updater, Downloader and Installer each have an arm64 slice (Sparkle's artifact stays universal). Bundling runs it before signing; packaging repeats it before notarization and on the unpacked shipping zip before generating the cask, which declares `depends_on arch: :arm64`. Add any new bundled executables to this check. The appcast derives its architecture requirement from the executable, so Sparkle offers an arm64-only build to Apple silicon Macs alone and Intel Macs stay on 0.13.
 

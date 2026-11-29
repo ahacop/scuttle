@@ -16,7 +16,7 @@ struct WorkspaceHooksTests {
         lazy var switcher = SpaceSwitcher(currentSpace: { [unowned self] _ in snapshot[0].currentSpaceID },
                                          spaceIDs: { [unowned self] _ in snapshot[0].desktops },
                                          swipe: { _, _, _ in true }, clock: { [unowned self] in now },
-                                         pollAutomatically: false, batchMovement: false)
+                                         pollAutomatically: false)
         lazy var hooks = WorkspaceHooks(model: model, numbers: numbers, switcher: switcher) { [unowned self] new, old, i in
             emitted.append("\(i):\(old)->\(new)")
         }
@@ -37,7 +37,7 @@ struct WorkspaceHooksTests {
         func beginSwitch() { #expect(switcher.request(30, on: "main")) }
 
         func giveUp() {
-            switcher.poll() // acknowledge any observed adjacent step before timing out the next
+            switcher.poll() // acknowledge a movement that has landed before timing out
             now += 2_000_000_001
             switcher.poll() // logical give-up; native movement is still owned
         }
@@ -80,7 +80,7 @@ struct WorkspaceHooksTests {
         world.publish([20, 10, 30], current: 20)
         world.switcher.poll()
         #expect(world.emitted.isEmpty)
-        // Reordering placed the origin between the acknowledged endpoint and final target.
+        // Reordering placed the origin between a Space on the way and the destination.
         world.publish([20, 10, 30], current: 10)
         world.switcher.poll()
         #expect(world.emitted.isEmpty)

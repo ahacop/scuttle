@@ -381,27 +381,17 @@ public struct FocusFollowsMouse: Equatable {
     }
 }
 
-/// `[swipe]`: the trackpad swipe that switches Spaces (three fingers, or four if macOS is set so) moves focus
-/// between a tiled workspace's windows first, and switches Space only past the last one.
+/// `[swipe]`: the trackpad swipe that switches Spaces (three fingers, or four if macOS is set so) also moves focus
+/// to the next column of a tiled workspace. macOS gets the whole swipe, so a full swipe also switches Space.
 public struct Swipe: Equatable {
     public var enabled = false
-    /// How a swipe past the last window switches Space.
-    public var spaceSwitch = SpaceSwitch.instant
 
     public init() {}
 
     init(_ t: Table) throws {
         enabled = try t.bool("enabled") ?? enabled
-        spaceSwitch = try t.choice("space-switch") ?? spaceSwitch
         try t.done()
     }
-}
-
-/// `instant`: before macOS 27, scuttle owns the swipe and switches past the edge once the fingers lift.
-/// `native`: macOS receives the whole swipe, so a full swipe can both move focus and switch Space.
-/// On macOS 27+, instant falls back to native; attached IOHID payload suppression is not validated.
-public enum SpaceSwitch: String, CaseIterable {
-    case instant, native
 }
 
 /// `[animations]`: windows glide to their tiles instead of jumping. Off while macOS's Reduce Motion is on.

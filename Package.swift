@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "scuttle",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("27.0")],
     dependencies: [
         .package(url: "https://github.com/dduan/TOMLDecoder", exact: "0.4.4"),
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"),

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - scuttle is built for Apple silicon only. 0.13 was the last release for Intel Macs: Check for Updates no longer offers them a new version, and Homebrew installs it on Apple silicon alone.
+- scuttle needs macOS 27 or later. 0.13 was the last release for macOS 15–26: Check for Updates no longer offers a new version there. Desktop setup in Mission Control is gone, with the **Desktop Setup…** menu item and its first-run explanation: scuttle creates and removes the Spaces for your workspaces itself.
+- `[swipe] space-switch` is removed. It had no effect on macOS 27, where macOS always gets the whole swipe. The config is read strictly, so a config that sets it is an error until the line is dropped.
 
 ## 0.13
 

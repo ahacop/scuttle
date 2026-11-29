@@ -71,8 +71,7 @@ extension Config {
     delay-ms = 100                  # how long the pointer has to stay on a window before it is focused
 
     [swipe]
-    enabled = false                 # true: the Spaces swipe moves focus between columns first
-    space-switch = 'instant'        # instant (Space switch only past the last column) | native (macOS also gets the swipe); native on macOS 27+
+    enabled = false                 # true: the Spaces swipe also moves focus between columns
 
     [animations]
     enabled = true                  # window moves are animated; off while Reduce Motion is on

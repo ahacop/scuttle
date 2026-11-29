@@ -93,8 +93,7 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hotkeysActive = keys
             print(keys ? "app: key bindings on" : "app: key bindings off, could not create the keyboard event tap (Accessibility?)")
         }
-        let missingDesktops = !scuttle_can_manage_spaces() && !state.numbers.missing.isEmpty
-        let trouble = state.configError != nil || !otherTilers.isEmpty || !hotkeysActive || missingDesktops
+        let trouble = state.configError != nil || !otherTilers.isEmpty || !hotkeysActive
         guard let button = statusItem.button else { return }
         let title = (workspace.map { "\($0)" } ?? "?") + (trouble ? "!" : "")
         let disabled = !state.enabled
@@ -115,18 +114,6 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let count = state.numbers.count
         let current = state.displays.focusedDisplay().flatMap(state.numbers.current(on:))
         menu.addItem(withTitle: "Workspace \(current.map { "\($0)" } ?? "?") of \(count)", action: nil, keyEquivalent: "")
-        if !scuttle_can_manage_spaces() {
-            let missing = state.numbers.missing
-            if !missing.isEmpty {
-                let subject = missing.count == 1 ? "Workspace" : "Workspaces"
-                let requirement = missing.count == 1 ? "needs a desktop" : "need desktops"
-                menu.addItem(withTitle: "\(subject) \(missing.map(String.init).joined(separator: ", ")) \(requirement)",
-                             action: nil, keyEquivalent: "")
-            }
-            let setup = NSMenuItem(title: "Desktop Setup…", action: #selector(showDesktopSetup(_:)), keyEquivalent: "")
-            setup.target = self
-            menu.addItem(setup)
-        }
         if let error = state.configError {
             menu.addItem(withTitle: "Config error: \(error)", action: nil, keyEquivalent: "")
         }
@@ -223,10 +210,6 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(updates)
         }
         menu.addItem(NSMenuItem(title: "Quit scuttle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
-    }
-
-    @objc private func showDesktopSetup(_ sender: NSMenuItem) {
-        onboarding.showSpaceManagementStep()
     }
 
     private func item(_ title: String, _ command: String, enabled: Bool = true) -> NSMenuItem {

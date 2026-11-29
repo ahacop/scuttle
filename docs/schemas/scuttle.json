@@ -15,7 +15,7 @@
       "type": "integer",
       "minimum": 1,
       "default": 5,
-      "description": "Workspaces across all displays, numbered from 1, one native Space each. On macOS 27+, scuttle creates and removes Spaces to match. On macOS 26, add and remove desktops in Mission Control."
+      "description": "Workspaces across all displays, numbered from 1, one native Space each. scuttle creates and removes Spaces to match."
     },
     "follow-space-order": {
       "type": "boolean",
@@ -180,14 +180,9 @@
     "swipe": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Opt-in trackpad swipe focus between tiled windows. Native swipes can also switch Space before the last window.",
+      "description": "Opt-in trackpad swipe focus between tiled windows. macOS still gets the whole swipe, so a full, quick swipe can both focus and switch Space.",
       "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "space-switch": {
-          "enum": ["instant", "native"],
-          "default": "instant",
-          "description": "Instant switches Space past the last window once the fingers lift. Native passes the whole swipe to macOS, so a full, quick swipe can both focus and switch Space. On macOS 27+, instant falls back to native."
-        }
+        "enabled": { "type": "boolean", "default": false }
       }
     },
     "animations": {

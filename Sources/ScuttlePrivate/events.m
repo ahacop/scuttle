@@ -10,8 +10,7 @@ extern CGError SLSRemoveNotifyProc(NotifyProc handler, uint32_t type, void *cont
 extern CGError SLSRequestNotificationsForWindows(int cid, const uint32_t *windowIDs, int count);
 extern CGError SLSGetWindowBounds(int cid, uint32_t wid, CGRect *frame);
 extern CGError SLSWindowIsOrderedIn(int cid, uint32_t wid, uint8_t *orderedIn);
-// macOS 26 and later. JankyBorders dlsyms it; weak import does the same.
-extern CFArrayRef SLSWindowIteratorGetCornerRadii(CFTypeRef iterator) __attribute__((weak_import));
+extern CFArrayRef SLSWindowIteratorGetCornerRadii(CFTypeRef iterator);
 
 static const ScuttleEventKind kinds[] = {
     ScuttleEventWindowUpdate, ScuttleEventWindowClose, ScuttleEventWindowMove, ScuttleEventWindowResize,
@@ -142,7 +141,6 @@ ScuttleWindowInfo scuttle_window_info(uint32_t windowID)
 // JankyBorders windows_window_create: the first entry of the radii array, released after.
 int scuttle_window_corner_radius(uint32_t windowID)
 {
-    if (!SLSWindowIteratorGetCornerRadii) return 0;
     CFTypeRef query = SLSWindowQueryWindows(scuttle_connection(), (__bridge CFArrayRef)@[@(windowID)], 1);
     if (!query) return 0;
     CFTypeRef iterator = SLSWindowQueryResultCopyWindows(query);

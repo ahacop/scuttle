@@ -125,7 +125,6 @@ struct SchemaTests {
 
         [swipe]
         enabled = true
-        space-switch = 'native'
 
         [animations]
         enabled = true

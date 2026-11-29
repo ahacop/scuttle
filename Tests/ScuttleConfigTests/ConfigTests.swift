@@ -519,15 +519,8 @@ struct ConfigTests {
         let defaults = Config.default.swipe
         #expect(defaults == Swipe())
         #expect(!defaults.enabled)
-        #expect(defaults.spaceSwitch == .instant)
-        let swipe = try Config.parse("""
-        [swipe]
-        enabled = true
-        space-switch = 'native'
-        """).swipe
-        #expect(swipe.enabled)
-        #expect(swipe.spaceSwitch == .native)
-        assertError("[swipe]\nspace-switch = 'slide'\n", path: "swipe.space-switch", line: 2, contains: "'instant', 'native'")
+        #expect(try Config.parse("[swipe]\nenabled = true\n").swipe.enabled)
+        assertError("[swipe]\nspace-switch = 'native'\n", path: "swipe.space-switch", line: 2, contains: "unknown key")
         assertError("[swipe]\nvertical = true\n", path: "swipe.vertical", line: 2, contains: "unknown key")
         assertError("[swipe]\nfingers = 3\n", path: "swipe.fingers", line: 2, contains: "unknown key")
     }

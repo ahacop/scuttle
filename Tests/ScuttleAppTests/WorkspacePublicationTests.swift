@@ -16,7 +16,7 @@ struct WorkspacePublicationTests {
         lazy var switcher = SpaceSwitcher(currentSpace: { [unowned self] _ in snapshot[0].currentSpaceID },
                                          spaceIDs: { [unowned self] _ in snapshot[0].desktops },
                                          swipe: { [unowned self] _, _, _ in swipeOK }, clock: { [unowned self] in now },
-                                         pollAutomatically: false, batchMovement: false)
+                                         pollAutomatically: false)
         lazy var hooks = WorkspaceHooks(model: model, numbers: numbers, switcher: switcher) { [unowned self] new, old, _ in
             emitted.append("\(old)->\(new)")
         }
@@ -76,9 +76,10 @@ struct WorkspacePublicationTests {
         #expect(world.emitted == ["1->2"])
     }
 
-    @Test func retargetToObservedAdjacentEndpointCompletesWithoutANewSnapshot() {
+    @Test func retargetToObservedPostedEndpointCompletesWithoutANewSnapshot() {
         let world = World()
-        #expect(world.switcher.request(30, on: "main"))
+        #expect(world.switcher.request(20, on: "main"))
+        #expect(world.switcher.request(30, on: "main")) // waits for the movement to 20 that is already posted
         world.publish([20, 10, 30], current: 20)
         #expect(world.emitted.isEmpty)
         let unchanged = world.model.displays
@@ -118,6 +119,7 @@ struct WorkspacePublicationTests {
 
     @Test func switchCompletionJoinsAnOpenArrangementBoundary() {
         let world = World()
+        #expect(world.switcher.request(20, on: "main"))
         #expect(world.switcher.request(30, on: "main"))
         world.publish([20, 10, 30], current: 20)
         world.arrange {
@@ -134,13 +136,13 @@ struct WorkspacePublicationTests {
         var obsoleteArrival = false
         #expect(world.switcher.request(30, on: "main", landed: { obsoleteArrival = true }))
         #expect(world.switcher.request(999, on: "main"))
-        world.publish([10, 20, 30], current: 20)
+        world.publish([10, 20, 30], current: 30)
         #expect(world.emitted.isEmpty)
-        // The first adjacent step landed, but the replacement target is gone. Cancel without continuing.
+        // The posted movement landed, but the replacement target is gone. Cancel without continuing.
         world.switcher.poll()
         #expect(world.switcher.target(on: "main") == nil)
         #expect(!obsoleteArrival)
-        #expect(world.emitted == ["1->2"])
+        #expect(world.emitted == ["1->3"])
     }
 
     @Test func postingFailureCompletesEvenWithUnchangedSnapshotAndBinding() {

@@ -41,8 +41,8 @@ bugs.
 
 ## Requirements
 
-- macOS 15 or later, on Apple silicon. 0.13 was the last release for Intel
-  Macs.
+- macOS 27 or later, on Apple silicon. 0.13 was the last release for Intel
+  Macs and for macOS before 27.
 - Accessibility permission. You are asked for it the first time scuttle is opened.
 
 ## Install
@@ -130,10 +130,8 @@ defaults write com.apple.dock workspaces-auto-swoosh -bool true && killall Dock
 - Docking has been tested with virtual displays more than with real ones. The
   pointer can flicker when you switch workspaces on a display the pointer isn't
   on.
-- On macOS 26, desktops aren't created or removed automatically. Add them in
-  [Mission Control](configuration.md#desktop-setup-on-macos-26). On macOS 27
-  and later, there is one Space per workspace, and extra Spaces that still have
-  windows are left alone.
+- There is one Space per workspace, and extra Spaces that still have windows
+  are left alone.
 - Some apps have size limits, such as Safari's minimum width. A column is never
   narrower than its window's minimum or wider than its maximum, which scuttle
   reads from macOS before it places the window. A few apps don't tell macOS

@@ -31,7 +31,7 @@ config stays in use and the error is shown in the menu.
 | Key | Default | |
 |---|---|---|
 | `start-at-login` | `true` | Start scuttle when you log in. |
-| `workspaces` | `5` | The number of workspaces, across all displays. Each workspace is one native Space. On macOS 27 and later, Spaces are created and removed to match. On macOS 26, desktops have to be added by hand; see [desktop setup](#desktop-setup-on-macos-26). |
+| `workspaces` | `5` | The number of workspaces, across all displays. Each workspace is one native Space, and Spaces are created and removed to match. |
 | `follow-space-order` | `false` | If `true`, the workspaces are renumbered when Spaces are reordered in Mission Control. On each display, the leftmost Space has the lowest number, and windows stay where they are. If `false`, each workspace keeps its number, and its windows are moved back to that number's Space the next time workspaces are arranged: on a config reload, a display change, or when a Space is removed. |
 | `default-tiling` | `true` | If `false`, workspaces aren't tiled unless tiling is turned on in [`[workspace.<number>]`](#workspacenumber). |
 | `follow-app-activation` | `true` | Fast Space switching when you use Cmd-Tab or the Dock. The macOS setting "When switching to an application, switch to a Space with open windows" has to be off for this. To leave some apps out, use the [`[follow-app-activation]`](#follow-app-activation) table instead. |
@@ -147,32 +147,6 @@ by hovering over it. Click it to scroll it into view.
 
 Gaps are 0 or more.
 
-## Desktop setup on macOS 26
-
-On macOS 26, existing desktops are numbered, switched and tiled, but desktops
-aren't created or removed automatically. On those versions, creating or
-removing desktops outside Mission Control can leave the Dock and the window
-server out of step.
-
-To add desktops, open Mission Control (Control-Up Arrow), move the pointer to
-the row of desktops at the top, and click **+**. Each display needs a desktop
-for every workspace assigned to it in `[workspace-to-display]`. Unassigned
-workspaces need desktops on the main display. Full-screen apps don't count.
-The number needed on each connected display is listed by `scuttle doctor`.
-
-If there are too few desktops, the extra workspaces have no Space and can't be
-switched to. A desktop added in Mission Control is put to use right away.
-Lowering `workspaces` doesn't remove desktops; remove them in Mission Control if
-you don't want them.
-
-On macOS 26, this is explained once at startup. To see the explanation again,
-choose **Desktop Setup…** in the menu. Workspaces without a desktop are listed
-in the menu, and a **!** is shown next to the workspace number in the menu bar.
-
-If an older version of scuttle left desktops that can't be reached, quit
-scuttle, run `killall Dock`, check the desktops in Mission Control, and then
-open scuttle again.
-
 ## `[workspace-to-display]`
 
 Which display each workspace belongs to. Keys are workspace numbers from 1 to
@@ -194,11 +168,9 @@ numbers: `1`, not `01` or `+1`.
 ```
 
 When a display is connected or disconnected, each affected workspace is moved
-to a Space on its new display, with its columns and widths. On macOS 27 and
-later, Spaces left empty are then removed, and leftover Spaces that still have
-windows are left alone. On macOS 26, only existing desktops are used; see
-[desktop setup](#desktop-setup-on-macos-26). A display with no workspaces keeps
-one unnumbered Space. Windows that end up on another workspace because a display
+to a Space on its new display, with its columns and widths. Spaces left empty
+are then removed, and leftover Spaces that still have windows are left alone.
+A display with no workspaces keeps one unnumbered Space. Windows that end up on another workspace because a display
 went away, for example during sleep, are put back once the displays have
 settled.
 
@@ -292,15 +264,17 @@ updated and the windows aren't moved.
 
 ## `[swipe]`
 
-With `enabled = true`, the trackpad swipe for switching Spaces is used to move
-focus between the columns of a tiled workspace first. This is the swipe set for
+With `enabled = true`, the trackpad swipe for switching Spaces also moves focus
+between the columns of a tiled workspace. This is the swipe set for
 switching Spaces in macOS: three fingers, or four if **System Settings >
 Trackpad > More Gestures > Swipe between full-screen applications** is set that
 way. Swipe left to focus the column on the right, in the same direction as
 Space switching.
 
-Focus is moved by one column per swipe. On a workspace with one tiled window or
-none, or while scuttle is disabled, the swipe is passed to macOS as usual.
+Focus is moved by one column per swipe. Every swipe is still passed to macOS,
+so a full, quick swipe can move focus and switch Space at once. On a workspace
+with one tiled window or none, or while scuttle is disabled, only macOS acts on
+the swipe.
 
 The swipe is read from the Dock's private events, so this may stop working
 after a macOS update. It is off by default.
@@ -310,7 +284,6 @@ after a macOS update. It is off by default.
 | Key | Default | |
 |---|---|---|
 | `enabled` | `false` | Use swipes left and right to move focus between columns. |
-| `space-switch` | `'instant'` | `'instant'`: the swipe is kept from macOS. At the last column, a swipe switches Space when your fingers are lifted. `'native'`: every swipe is also passed to macOS, so a full, quick swipe can move focus and switch Space at once. On macOS 27 and later, `'instant'` is treated as `'native'`. |
 
 </div>
 
@@ -594,8 +567,7 @@ enabled = false
 delay-ms = 100                  # how long the pointer has to stay on a window before it is focused
 
 [swipe]
-enabled = false                 # true: the Spaces swipe moves focus between columns first
-space-switch = 'instant'        # instant (Space switch only past the last column) | native (macOS also gets the swipe); native on macOS 27+
+enabled = false                 # true: the Spaces swipe also moves focus between columns
 
 [animations]
 enabled = true                  # window moves are animated; off while Reduce Motion is on

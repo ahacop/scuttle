@@ -12,9 +12,8 @@ permalink: /concepts/
 A workspace is a native Space with a number. With `workspaces = 5`, there are
 workspaces 1 to 5, numbered across all displays. Switching to workspace 3 with
 `workspace 3` takes about 70 ms. Each tiled workspace has its own
-[strip of columns](columns.md). On macOS 26, the desktops have to be
-[added in Mission Control](configuration.md#desktop-setup-on-macos-26) by hand.
-On macOS 27 and later, this step isn't needed.
+[strip of columns](columns.md). scuttle creates and removes Spaces so that
+there is one for each workspace.
 
 <figure class="wide">
 {% include figures/workspaces.svg %}

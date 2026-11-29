@@ -3,42 +3,35 @@ import ScuttleConfig
 import ScuttleLayout
 import ScuttlePrivate
 
-// Main thread only. Action identity can be cancelled without releasing an owned physical event stream.
+// Main thread only. Watches the Dock's swipe and never changes or drops any of it: macOS switches Space as it
+// always does, and a sideways swipe on a workspace with a column to that side also focuses that column.
 final class SwipeFocus {
     struct Context {
-        var canSuppress: () -> Bool
         var begin: (CGPoint) -> SwipeSession.Snapshot?
         var snapshot: (SwipeSession.Token) -> SwipeSession.Snapshot?
         var focus: (SwipeSession.Token, Side) -> (() -> Void)?
-        var switchToNeighbor: (SwipeSession.Token, Int) -> Void
     }
 
     private let events: SwipeEvents
     private let context: Context
     private let enqueue: (@escaping () -> Void) -> Void
-    private let after: (TimeInterval, @escaping () -> Void) -> Void
     private var config = Swipe()
     private var enabled = true
     private var listening = false
     private var tracker = SwipeTracker()
     private var session = SwipeSession()
-    private var recoveryGeneration: UInt64 = 0
 
     init(events: SwipeEvents = EventTap(name: "swipe", mask: scuttle_dock_swipe_event_mask()), context: Context = .live,
-         enqueue: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
-         after: @escaping (TimeInterval, @escaping () -> Void) -> Void = {
-             DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1)
-         }) {
+         enqueue: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.events = events
         self.context = context
         self.enqueue = enqueue
-        self.after = after
     }
 
     func update(config: Swipe) {
         self.config = config
         cancelActions()
-        maintainStream()
+        listen()
     }
 
     /// Called synchronously at the app's enable boundary, before tiling/restoration can pump the run loop.
@@ -46,7 +39,7 @@ final class SwipeFocus {
         guard on != enabled else { return }
         enabled = on
         if !on { cancelActions() }
-        maintainStream()
+        listen()
     }
 
     private func cancelActions() {
@@ -54,24 +47,14 @@ final class SwipeFocus {
         tracker.cancel()
     }
 
-    /// Keep an owned stream until its terminal event. If the end is lost, recover after two seconds without
-    /// physical stream activity. A generation makes an old deadline harmless to a new/draining gesture.
-    private func maintainStream() {
-        recoveryGeneration &+= 1
-        if tracker.isDraining {
-            let generation = recoveryGeneration
-            after(2) { [weak self] in
-                guard let self, self.recoveryGeneration == generation, self.tracker.isDraining else { return }
-                self.session.cancel()
-                self.tracker = SwipeTracker()
-                self.maintainStream()
-            }
-        }
-        let needed = (config.enabled && enabled) || tracker.ownsStream
+    /// The tap runs only while swipes may focus. Stopping it mid-gesture loses nothing, since it holds none of it.
+    private func listen() {
+        let needed = config.enabled && enabled
         if needed, !listening {
             listening = events.start { [weak self] type, event in
                 guard let self else { return Unmanaged.passUnretained(event) }
-                return self.handle(type, event)
+                self.handle(type, event)
+                return Unmanaged.passUnretained(event)
             }
         } else if !needed, listening {
             events.stop()
@@ -79,32 +62,20 @@ final class SwipeFocus {
         }
     }
 
-    private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        let pass = Unmanaged.passUnretained(event)
+    private func handle(_ type: CGEventType, _ event: CGEvent) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            session.cancel()
-            tracker = SwipeTracker() // External tap loss is not a voluntary mid-stream reload.
-            maintainStream()
+            cancelActions()
             if listening { events.reenable() }
-            return pass
+            return
         }
-        if scuttle_is_own_dock_swipe(event) { return pass }
+        if scuttle_is_own_dock_swipe(event) { return }
         var phase = ScuttleSwipePhase.began, vertical = false, way: Int32 = 0
-        guard scuttle_read_dock_swipe(event, &phase, &vertical, &way) else {
-            let swallow = scuttle_is_gesture_event(event) && !tracker.passesGestureEvents
-            if scuttle_is_gesture_event(event) { maintainStream() }
-            return swallow ? nil : pass
-        }
+        guard scuttle_read_dock_swipe(event, &phase, &vertical, &way) else { return }
         if phase == .cancelled { session.cancel() }
         let valid = phase == .began || session.validate(snapshot())
-        let step = tracker.handle(phase, Int(way), valid: valid,
-                                  start: { begin(at: event.location, vertical: vertical) },
-                                  claim: { claim($0) })
-        if let way = step.switchSpace, let token = session.token {
-            deferAction(token) { [context] in context.switchToNeighbor(token, way) }
-        }
-        maintainStream()
-        return step.verdict == .pass ? pass : nil
+        tracker.handle(phase, Int(way), valid: valid,
+                       start: { begin(at: event.location, vertical: vertical) },
+                       claim: { claim($0) })
     }
 
     private func snapshot() -> SwipeSession.Snapshot? {
@@ -114,20 +85,19 @@ final class SwipeFocus {
 
     /// Starts a sideways swipe. Swipes up and down are always macOS's: a column holds one window, so there is
     /// nothing above or below to focus.
-    private func begin(at point: CGPoint, vertical: Bool) -> SpaceSwitch? {
+    private func begin(at point: CGPoint, vertical: Bool) -> Bool {
         session.cancel()
         guard !vertical, config.enabled, enabled,
               let snapshot = context.begin(point), snapshot.enabled,
-              !snapshot.missionControl, !snapshot.switching else { return nil }
+              !snapshot.missionControl, !snapshot.switching else { return false }
         session.begin(display: snapshot.display, space: snapshot.space)
-        return context.canSuppress() ? config.spaceSwitch : .native
+        return true
     }
 
-    private func claim(_ way: Int) -> Bool {
+    private func claim(_ way: Int) {
         guard session.validate(snapshot()), let token = session.token,
-              let action = context.focus(token, swipeDirection(way)) else { return false }
+              let action = context.focus(token, swipeDirection(way)) else { return }
         deferAction(token, action)
-        return true
     }
 
     private func deferAction(_ token: SwipeSession.Token, _ action: @escaping () -> Void) {
@@ -144,7 +114,6 @@ private func swipeDirection(_ way: Int) -> Side {
 
 extension SwipeFocus.Context {
     static let live = Self(
-        canSuppress: { scuttle_can_suppress_dock_swipe() },
         begin: { point in
             guard AppState.shared.enabled, !MissionControl.shared.active,
                   let display = AppState.shared.displays.displays.first(where: { $0.frame.contains(point) }),
@@ -170,12 +139,6 @@ extension SwipeFocus.Context {
                       case .ran(let focused?) = coordinator.command(on: from, { $0.focus(id); return $0.focused }) else { return }
                 coordinator.focus(focused)
             }
-        },
-        switchToNeighbor: { token, way in
-            guard let display = AppState.shared.displays.display(token.display),
-                  let index = display.spaceIDs.firstIndex(of: token.space),
-                  display.spaces.indices.contains(index + way) else { return }
-            switchSpace(toSpaceID: display.spaces[index + way].id, on: display)
         }
     )
 }
@@ -223,36 +186,23 @@ struct SwipeSession {
     }
 }
 
-/// One claim per gesture. Instant mode owns the entire stream; native mode never suppresses any part of it.
+/// One claim per gesture: the first sideways movement of a swipe that began where it may focus. A swipe that
+/// went stale or was cancelled claims nothing more until the next one begins.
 struct SwipeTracker {
-    enum Verdict: Equatable { case pass, swallow }
-    private enum State { case idle, dock, undecided, claimed, pastEdge(Int), cancelled }
-    private var state = State.idle
-    private var native = true
-    var passesGestureEvents: Bool { native || isIdle }
-    var ownsStream: Bool { !native && !isIdle }
-    var isDraining: Bool { if case .cancelled = state { return ownsStream }; return false }
-    private var isIdle: Bool { if case .idle = state { return true }; return false }
+    private var undecided = false
 
-    mutating func cancel() {
-        if !isIdle { state = .cancelled }
-    }
+    mutating func cancel() { undecided = false }
 
-    mutating func handle(_ phase: ScuttleSwipePhase, _ way: Int, valid: Bool = true,
-                         start: () -> SpaceSwitch?, claim: (Int) -> Bool) -> (verdict: Verdict, switchSpace: Int?) {
+    /// `start` says whether the swipe that is beginning may focus; `claim` is given the way it first moves.
+    mutating func handle(_ phase: ScuttleSwipePhase, _ way: Int, valid: Bool = true, start: () -> Bool, claim: (Int) -> Void) {
         if phase == .began {
-            let mode = start()
-            native = mode != .instant
-            state = mode == nil ? .dock : .undecided
+            undecided = start()
         } else if !valid || phase == .cancelled {
-            state = isIdle ? .idle : .cancelled
-        } else if case .undecided = state, way != 0 {
-            state = claim(way) ? .claimed : native ? .dock : .pastEdge(way)
+            undecided = false
+        } else if undecided, way != 0 {
+            undecided = false
+            claim(way)
         }
-        let verdict: Verdict = native || isIdle ? .pass : .swallow
-        var switchSpace: Int?
-        if phase == .ended, case .pastEdge(let way) = state { switchSpace = way }
-        if phase == .ended || phase == .cancelled { state = .idle }
-        return (verdict, switchSpace)
+        if phase == .ended { undecided = false }
     }
 }

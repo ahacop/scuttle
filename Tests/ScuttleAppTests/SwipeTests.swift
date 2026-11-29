@@ -6,74 +6,53 @@ import ScuttlePrivate
 @testable import scuttle
 
 struct SwipeTrackerTests {
-    @Test func instantClaimsOnceAndSuppressesWholeStream() {
-        var tracker = SwipeTracker(), claims = 0
-        for phase: ScuttleSwipePhase in [.began, .changed, .changed, .ended] {
-            let step = tracker.handle(phase, 1, start: { .instant }, claim: { _ in claims += 1; return true })
-            #expect(step.verdict == .swallow)
-            #expect(step.switchSpace == nil)
+    @Test func claimsOnlyTheFirstMovement() {
+        var tracker = SwipeTracker(), claims: [Int] = []
+        for (phase, way): (ScuttleSwipePhase, Int) in [(.began, 0), (.changed, 0), (.changed, -1), (.changed, 1), (.ended, 1)] {
+            tracker.handle(phase, way, start: { true }, claim: { claims.append($0) })
         }
-        #expect(claims == 1)
-        #expect(tracker.passesGestureEvents)
-    }
-
-    @Test func nativeNeverSuppressesEvenAfterClaim() {
-        var tracker = SwipeTracker(), claims = 0
-        for phase: ScuttleSwipePhase in [.began, .changed, .changed, .ended] {
-            let step = tracker.handle(phase, -1, start: { .native }, claim: { _ in claims += 1; return true })
-            #expect(step.verdict == .pass)
-            #expect(step.switchSpace == nil)
-            #expect(tracker.passesGestureEvents)
-        }
-        #expect(claims == 1)
-    }
-
-    @Test func pastEdgeSwitchesOnlyOnEnd() {
-        var tracker = SwipeTracker()
-        #expect(tracker.handle(.began, 0, start: { .instant }, claim: { _ in false }).switchSpace == nil)
-        #expect(tracker.handle(.changed, -1, start: { nil }, claim: { _ in false }).switchSpace == nil)
-        #expect(tracker.handle(.ended, 1, start: { nil }, claim: { _ in false }).switchSpace == -1)
+        #expect(claims == [-1])
     }
 
     @Test func cancelledFlickDoesNotClaim() {
         var tracker = SwipeTracker(), claims = 0
-        _ = tracker.handle(.began, 0, start: { .instant }, claim: { _ in true })
-        let step = tracker.handle(.cancelled, 1, start: { nil }, claim: { _ in claims += 1; return true })
+        tracker.handle(.began, 0, start: { true }, claim: { _ in claims += 1 })
+        tracker.handle(.cancelled, 1, start: { false }, claim: { _ in claims += 1 })
+        tracker.handle(.ended, 1, start: { false }, claim: { _ in claims += 1 })
         #expect(claims == 0)
-        #expect(step.switchSpace == nil)
     }
 
-    @Test func staleGestureCannotClaimOrSwitchEvenIfValidityReturns() {
+    @Test func staleGestureCannotClaimEvenIfValidityReturns() {
         var tracker = SwipeTracker(), claims = 0
-        _ = tracker.handle(.began, 0, start: { .instant }, claim: { _ in true })
-        _ = tracker.handle(.changed, 1, valid: false, start: { nil }, claim: { _ in claims += 1; return false })
-        let step = tracker.handle(.ended, 1, start: { nil }, claim: { _ in claims += 1; return false })
+        tracker.handle(.began, 0, start: { true }, claim: { _ in claims += 1 })
+        tracker.handle(.changed, 1, valid: false, start: { false }, claim: { _ in claims += 1 })
+        tracker.handle(.ended, 1, start: { false }, claim: { _ in claims += 1 })
         #expect(claims == 0)
-        #expect(step.switchSpace == nil)
-        #expect(step.verdict == .swallow) // Do not leak half an instant gesture to the Dock.
     }
 
-    @Test func transitionAfterPastEdgeCancelsSwitch() {
-        var tracker = SwipeTracker()
-        _ = tracker.handle(.began, 0, start: { .instant }, claim: { _ in false })
-        _ = tracker.handle(.changed, 1, start: { nil }, claim: { _ in false })
-        #expect(tracker.handle(.ended, 1, valid: false, start: { nil }, claim: { _ in false }).switchSpace == nil)
+    @Test func cancelStopsTheGestureFromClaiming() {
+        var tracker = SwipeTracker(), claims = 0
+        tracker.handle(.began, 0, start: { true }, claim: { _ in claims += 1 })
+        tracker.cancel()
+        tracker.handle(.changed, 1, start: { false }, claim: { _ in claims += 1 })
+        #expect(claims == 0)
     }
 
-    @Test func missedBeginAndIneligibleWorkspacePassThrough() {
+    @Test func missedBeginAndIneligibleWorkspaceNeverClaim() {
         var tracker = SwipeTracker()
         for phase: ScuttleSwipePhase in [.changed, .ended, .began, .changed, .ended] {
-            let step = tracker.handle(phase, 1, start: { nil }, claim: { _ in Issue.record("must not claim"); return true })
-            #expect(step.verdict == .pass)
+            tracker.handle(phase, 1, start: { false }, claim: { _ in Issue.record("must not claim") })
         }
     }
 
-    @Test func endOnlyVelocityCanClaimAndNewBeginResetsOwnership() {
+    @Test func endOnlyVelocityCanClaimAndANewBeginStartsAfresh() {
         var tracker = SwipeTracker(), claims = 0
-        _ = tracker.handle(.began, 0, start: { .instant }, claim: { _ in false })
-        _ = tracker.handle(.ended, 1, start: { nil }, claim: { _ in claims += 1; return true })
+        tracker.handle(.began, 0, start: { true }, claim: { _ in claims += 1 })
+        tracker.handle(.ended, 1, start: { false }, claim: { _ in claims += 1 })
         #expect(claims == 1)
-        #expect(tracker.handle(.began, 0, start: { nil }, claim: { _ in false }).verdict == .pass)
+        tracker.handle(.began, 0, start: { true }, claim: { _ in claims += 1 })
+        tracker.handle(.changed, -1, start: { false }, claim: { _ in claims += 1 })
+        #expect(claims == 2)
     }
 }
 
@@ -176,7 +155,6 @@ struct SwipeEventReaderTests {
         let wrongType = event()
         wrongType.setIntegerValueField(CGEventField(rawValue: 55)!, value: 29)
         #expect(!read(wrongType).0)
-        #expect(scuttle_is_gesture_event(wrongType))
         for phase: Int64 in [1, 2, 4, 8] { #expect(read(event(phase: phase)).0) }
     }
 
@@ -211,9 +189,5 @@ struct SwipeEventReaderTests {
         synthetic.setIntegerValueField(.eventSourceUserData, value: 0)
         synthetic.setIntegerValueField(.eventSourceUnixProcessID, value: Int64(getpid()))
         #expect(scuttle_is_own_dock_swipe(synthetic)) // Source-PID fallback, independent of the tag.
-    }
-
-    @Test func suppressionIsUnavailableWithIOHIDPayload() {
-        #expect(scuttle_can_suppress_dock_swipe() == (ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27))
     }
 }

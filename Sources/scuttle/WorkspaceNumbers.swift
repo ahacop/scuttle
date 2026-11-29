@@ -21,7 +21,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// The displays as the last display change left them.
     private var knownDisplays: Set<DisplayID> = []
     var count: Int { AppState.shared.config.workspaces }
-    var missing: [WorkspaceNumber] { WorkspaceNumber.all(upTo: count).filter { binding[$0] == nil } }
 
     func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
     func number(of space: SpaceID?) -> WorkspaceNumber? { binding.first { $0.value == space }?.key }
@@ -62,11 +61,9 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             arrangeSoon()
         }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.noteHomes() }
-        // Manual desktop creation can fill an unbound workspace on systems without lifecycle support.
         EventHub.shared.subscribe { [weak self] event in
             guard let self, !arranging else { return }
             switch event.kind {
-            case .spaceCreated where !scuttle_can_manage_spaces(): arrangeSoon()
             case .spaceDestroyed where removed.remove(SpaceID(event.spaceID)) == nil: arrangeSoon()
             default: break
             }
@@ -136,8 +133,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard !displays.isEmpty else { break }
             let occupied = occupiedSpaces(among: displays.flatMap(\.spaces))
             let before = binding
-            let step = plan.step(displays, binding: binding, occupied: occupied, preserving: preservedSpaces(on: displays),
-                                 manageSpaces: scuttle_can_manage_spaces())
+            let step = plan.step(displays, binding: binding, occupied: occupied, preserving: preservedSpaces(on: displays))
             binding = step.binding
             guard let action = step.action else {
                 completed = true
@@ -172,7 +168,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         let plan = WorkspacePlan(AppState.shared.config)
         if AppState.shared.config.followSpaceOrder, !topologyPending { renumber(plan, on: displays) }
         let step = plan.step(displays, binding: binding, occupied: occupiedSpaces(among: displays.flatMap(\.spaces)),
-                             preserving: preservedSpaces(on: displays), manageSpaces: scuttle_can_manage_spaces())
+                             preserving: preservedSpaces(on: displays))
         binding = step.binding
         if case .move(let from, let to) = step.action, let n = binding.first(where: { $0.value == to })?.key {
             binding[n] = from

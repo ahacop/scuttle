@@ -62,8 +62,7 @@ A switch between a window in macOS full screen and the workspace next to its
 Space slides across, as it does without scuttle, whether it is made with
 Cmd-Tab, the Dock or a `workspace` command. The slide lasts about
 `[animations] duration-ms`. With other workspaces between the two, the switch
-is instant, as switches between workspaces are. On macOS 26 and earlier, the slide is the
-short one macOS draws for every switch.
+is instant, as switches between workspaces are.
 
 Window moves are animated over `[animations] duration-ms`. Each new size
 requires a redraw of the window's contents, and in many apps that redraw takes

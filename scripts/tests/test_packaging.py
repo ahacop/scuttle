@@ -86,7 +86,7 @@ class PackagingTests(unittest.TestCase):
         (self.root / "Resources/Scuttle.icon").mkdir(parents=True)
         (self.root / "Resources/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleShortVersionString": "0.0", "CFBundleVersion": "1",
-            "LSMinimumSystemVersion": "15.0", "SUFeedURL": "https://example.com/appcast.xml",
+            "LSMinimumSystemVersion": "27.0", "SUFeedURL": "https://example.com/appcast.xml",
         }))
         (self.root / "CHANGELOG.md").write_text("# Changelog\n")
         self.framework = self.root / ".build/artifacts/sparkle/Sparkle/macos-arm64_x86_64/Sparkle.framework/Versions/Current"

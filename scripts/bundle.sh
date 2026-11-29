@@ -39,7 +39,7 @@ fi
 
 # The app icon: Resources/Scuttle.icon (Icon Composer) compiled into Assets.car and an icns fallback.
 ICON_OUT="$(mktemp -d)"
-xcrun actool "$PWD/Resources/Scuttle.icon" --compile "$ICON_OUT" --platform macosx --minimum-deployment-target 15.0 \
+xcrun actool "$PWD/Resources/Scuttle.icon" --compile "$ICON_OUT" --platform macosx --minimum-deployment-target 27.0 \
   --app-icon Scuttle --include-all-app-icons --output-partial-info-plist "$ICON_OUT/partial.plist" >/dev/null
 mkdir -p "$APP/Contents/Resources"
 cp "$ICON_OUT/Assets.car" "$ICON_OUT/Scuttle.icns" "$APP/Contents/Resources/"

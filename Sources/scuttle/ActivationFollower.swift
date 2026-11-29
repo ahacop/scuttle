@@ -51,8 +51,8 @@ enum ActivationFollower {
 
     // Tells the activation follower that this Space change, or this activation on the current Space, is
     // scuttle's own, so the activation it causes is not followed. The Space it lands on is left for
-    // `noteCurrentSpace` to see: a switch can take longer than `arrivalWindow` to land (350-700 ms on an Intel Mac
-    // before macOS 27), and macOS's arrival activation comes after the landing, so the window has to start there.
+    // `noteCurrentSpace` to see: a switch can take longer than `arrivalWindow` to land, and macOS's arrival
+    // activation comes after the landing, so the window has to start there.
     static func noteOwnSwitch() {
         spaceChanged()
     }

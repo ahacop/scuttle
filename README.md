@@ -24,12 +24,6 @@ tiled as they open.
 - `scuttle maximize-column`: Make the focused column as wide as the display, and back.
 - `scuttle doctor`: Check the config, the macOS settings scuttle needs, and that no other tiling window manager is running.
 
-**macOS 26:** Desktops have to be added in Mission Control (Control-Up Arrow).
-Existing desktops are numbered, switched and tiled, but desktops are only
-created and removed automatically on macOS 27 and later. Add enough desktops on
-each display for the workspaces assigned to it. Missing desktops are listed by
-`scuttle doctor`.
-
 More:
 
 - [Concepts](docs/concepts.md) and [Columns](docs/columns.md)
