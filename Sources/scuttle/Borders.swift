@@ -101,7 +101,7 @@ final class BorderManager {
         }
 
         if let window = event.window {
-            if event.change == .removed {
+            if event.isRemoval {
                 // Released now, not at the flush: WindowServer can reuse the id before then.
                 tracker.remove(window.id)
                 borders[window.id] = nil

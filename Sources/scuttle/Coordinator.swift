@@ -159,9 +159,9 @@ final class Coordinator {
         }
         borders?.handle(event)
         if let window = event.window {
-            let departure = focusRepair(by: window, removed: event.change == .removed)
-            event.change == .removed ? forget(window.id) : track(window)
-            if event.change != .removed, window.isDocument, !config.borders.rules.isEmpty,
+            let departure = focusRepair(by: window, removed: event.isRemoval)
+            event.isRemoval ? forget(window.id) : track(window)
+            if !event.isRemoval, window.isDocument, !config.borders.rules.isEmpty,
                [.windowCreate, .windowTitle, .windowUpdate].contains(event.kind) {
                 windowFacts.refresh(window)
             }

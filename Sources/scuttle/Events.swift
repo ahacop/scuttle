@@ -34,7 +34,7 @@ func runDebug(_ args: [String]) -> Int32 {
     model.observe { event in
         let t = clock.string(from: event.time)
         let kind = name(event.kind)
-        var line = "\(t) \(kind.padding(toLength: 14, withPad: " ", startingAt: 0)) \(event.change)"
+        var line = "\(t) \(kind.padding(toLength: 14, withPad: " ", startingAt: 0)) \(event.changeName)"
         if event.pid != 0 { line += " pid=\(event.pid)" }
         if let space = event.spaceID { line += " space=\(space)" }
         if let window = event.window { line += "  " + describe(window) }

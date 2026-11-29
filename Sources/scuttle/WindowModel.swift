@@ -32,16 +32,49 @@ struct Window {
 }
 
 struct WindowEvent {
-    enum Change { case added, removed, updated, none }
+    /// What the event did to a window the model keeps, with the window it did it to.
+    enum Subject {
+        /// No window the model keeps: a Space or front app event, or one about a window it does not track.
+        case none
+        case added(Window)
+        /// The window after the change. `frameOnly`: only its frame was read and can have changed, as on one
+        /// frame of a drag, a resize or a glide.
+        case updated(Window, frameOnly: Bool)
+        /// The window's last known state.
+        case removed(Window)
+    }
 
     let kind: ScuttleEventKind
-    let change: Change
-    let window: Window?  // after the change; last known state for .removed
+    let subject: Subject
     let pid: pid_t       // window owner, or the new front app for .frontApp
     let spaceID: SpaceID?  // from the payload, when it carries one
     let time: Date
-    /// Only the window's frame was read and can have changed: one frame of a drag, a resize or a glide.
-    var frameOnly = false
+
+    /// The window the event is about, if the model keeps it.
+    var window: Window? {
+        switch subject {
+        case .none: nil
+        case .added(let window), .updated(let window, _), .removed(let window): window
+        }
+    }
+
+    var isRemoval: Bool {
+        if case .removed = subject { true } else { false }
+    }
+
+    var frameOnly: Bool {
+        if case .updated(_, frameOnly: true) = subject { true } else { false }
+    }
+
+    /// The change in a word, for `scuttle debug events`.
+    var changeName: String {
+        switch subject {
+        case .none: "none"
+        case .added: "added"
+        case .updated: "updated"
+        case .removed: "removed"
+        }
+    }
 }
 
 // The window table, seeded from WindowServer and kept current by its notifications.
@@ -106,7 +139,7 @@ final class WindowModel {
     private func handle(_ event: ScuttleEvent) {
         // Space and front app events carry no window.
         guard let id = WindowID(nonZero: event.windowID) else {
-            return publish(event.kind, .none, nil, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
+            return publish(event.kind, .none, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
         }
         switch event.kind {
         case .windowCreate:
@@ -123,14 +156,14 @@ final class WindowModel {
         case .windowClose:
             remove(id, kind: event.kind, pid: event.pid)
         case .spaceChange, .spaceCreated, .spaceDestroyed, .frontApp:
-            publish(event.kind, .none, nil, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
+            publish(event.kind, .none, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
         case .windowMove where windows[id] != nil, .windowResize where windows[id] != nil:
             reframed(id, kind: event.kind)
         default:
             if windows[id] != nil {
                 refresh(id, kind: event.kind)
             } else {
-                publish(event.kind, .none, nil, pid: event.pid)
+                publish(event.kind, .none, pid: event.pid)
             }
         }
     }
@@ -138,23 +171,23 @@ final class WindowModel {
     // `pid` is the raw event's, published when the window is not one the model keeps.
     private func add(_ id: WindowID, spaceID: SpaceID?, kind: ScuttleEventKind, pid: pid_t = 0) {
         guard let window = makeWindow(id, spaceID: spaceID, firstSeen: Date()) else {
-            publish(kind, .none, nil, pid: pid, spaceID: spaceID)
+            publish(kind, .none, pid: pid, spaceID: spaceID)
             return
         }
         windows[id] = window
         watch()
-        publish(kind, .added, window, pid: window.pid, spaceID: spaceID)
+        publish(kind, .added(window), pid: window.pid, spaceID: spaceID)
     }
 
     // `pid` is the raw event's, published when the model did not know the window.
     private func remove(_ id: WindowID, kind: ScuttleEventKind, pid: pid_t = 0) {
         settling.removeValue(forKey: id)?.cancel()
         guard let window = windows.removeValue(forKey: id) else {
-            publish(kind, .none, nil, pid: pid)
+            publish(kind, .none, pid: pid)
             return
         }
         watch()
-        publish(kind, .removed, window, pid: window.pid)
+        publish(kind, .removed(window), pid: window.pid)
     }
 
     /// Re-reads a known window, its Space included, and publishes it as updated (or removed, if it is gone).
@@ -168,7 +201,7 @@ final class WindowModel {
         apply(info, to: &window)
         window.spaceID = windowSpace(id)
         windows[id] = window
-        publish(kind, .updated, window, pid: window.pid)
+        publish(kind, .updated(window, frameOnly: false), pid: window.pid)
     }
 
     /// A move or a resize comes on every frame of a drag or a glide, so it reads only the frame: one round trip to the
@@ -180,7 +213,7 @@ final class WindowModel {
         guard !frame.isNull else { return refresh(id, kind: kind) }
         window.frame = frame
         windows[id] = window
-        publish(kind, .updated, window, pid: window.pid, frameOnly: true)
+        publish(kind, .updated(window, frameOnly: true), pid: window.pid)
         settling[id]?.cancel()
         let settle = DispatchWorkItem { [weak self] in self?.refresh(id) }
         settling[id] = settle
@@ -219,10 +252,8 @@ final class WindowModel {
         scuttle_events_watch_windows(ids, Int32(ids.count))
     }
 
-    private func publish(_ kind: ScuttleEventKind, _ change: WindowEvent.Change, _ window: Window?, pid: pid_t, spaceID: SpaceID? = nil,
-                         frameOnly: Bool = false) {
-        let event = WindowEvent(kind: kind, change: change, window: window, pid: pid, spaceID: spaceID, time: Date(),
-                                frameOnly: frameOnly)
+    private func publish(_ kind: ScuttleEventKind, _ subject: WindowEvent.Subject, pid: pid_t, spaceID: SpaceID? = nil) {
+        let event = WindowEvent(kind: kind, subject: subject, pid: pid, spaceID: spaceID, time: Date())
         observers.forEach { $0(event) }
     }
 }

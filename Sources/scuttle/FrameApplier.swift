@@ -97,8 +97,8 @@ final class FrameApplier {
     func forgetMinimums() { scheduler.forgetMinimums() }
 
     /// A completion holds the permit of its pass, so canceled readbacks cannot revive an old layout.
-    var permit: Int? { writes.permit }
-    func allows(_ permit: Int) -> Bool { writes.allows(permit) }
+    var permit: FrameWrites.Permit? { writes.permit }
+    func allows(_ permit: FrameWrites.Permit) -> Bool { writes.allows(permit) }
 
     /// One lifecycle decision for the shared layout/restoration writer. Disabling invalidates automatic work
     /// and permits intentional restoration; enabled overview rejects all new layout work. Calls already
@@ -146,7 +146,7 @@ final class FrameApplier {
         raiseIntoOrder(layout, pids: pids, front: front, pass: passes.begin(layout.order), permit: permit)
     }
 
-    private func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, pass: Int, permit: Int) {
+    private func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, pass: LatestPasses.Pass, permit: FrameWrites.Permit) {
         raiseQueue.async { [passes] in
             // Columns side by side overlap nowhere and have no stacking to restore: nothing to ask or raise.
             guard self.writes.allows(permit), passes.isLatest(pass, for: layout.order), layout.hasOverlaps else { return }
@@ -197,7 +197,7 @@ final class FrameApplier {
     static func mayRaise(minimized: Bool?) -> Bool { minimized != true }
 
     /// Raise back to front, so the last raised ends up frontmost. AXRaise does not activate the app.
-    private func raise(_ ids: [WindowID], pids: [WindowID: pid_t], permit: Int) {
+    private func raise(_ ids: [WindowID], pids: [WindowID: pid_t], permit: FrameWrites.Permit) {
         for id in ids {
             guard writes.allows(permit) else { return }
             guard let pid = pids[id] else { continue }
@@ -269,7 +269,7 @@ final class FrameApplier {
 
     // Size, position, size: the first size lets a window near the screen edge move, the second
     // fixes the size if the move clamped it. Stops at an invalid element, which takes no writes.
-    private func write(_ frame: CGRect, to element: AXUIElement, pid: pid_t, permit: Int) -> AXError {
+    private func write(_ frame: CGRect, to element: AXUIElement, pid: pid_t, permit: FrameWrites.Permit) -> AXError {
         var size = frame.size, origin = frame.origin
         let sizeValue = AXValueCreate(.cgSize, &size)!, originValue = AXValueCreate(.cgPoint, &origin)!
         // An app that locks its window's size while it is active is left for a moment, written, and come back to.
@@ -334,7 +334,7 @@ final class FrameApplier {
         return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success && settable.boolValue
     }
 
-    private func move(_ origin: CGPoint, to element: AXUIElement, permit: Int) -> AXError {
+    private func move(_ origin: CGPoint, to element: AXUIElement, permit: FrameWrites.Permit) -> AXError {
         guard writes.allows(permit) else { return .success }
         var origin = origin
         let start = CACurrentMediaTime()
@@ -342,7 +342,7 @@ final class FrameApplier {
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
     }
 
-    private func resize(_ size: CGSize, of element: AXUIElement, permit: Int) -> AXError {
+    private func resize(_ size: CGSize, of element: AXUIElement, permit: FrameWrites.Permit) -> AXError {
         guard writes.allows(permit) else { return .success }
         var size = size
         let start = CACurrentMediaTime()
