@@ -167,7 +167,7 @@ extension SwipeFocus.Context {
             return { [weak coordinator] in
                 guard let coordinator,
                       let id = coordinator.swipeTarget(on: token.space, from: from, direction: direction),
-                      let focused = coordinator.command(on: from, { $0.focus(id); return $0.focused }) ?? nil else { return }
+                      case .ran(let focused?) = coordinator.command(on: from, { $0.focus(id); return $0.focused }) else { return }
                 coordinator.focus(focused)
             }
         },

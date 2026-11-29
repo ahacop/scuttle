@@ -28,20 +28,26 @@ extension Coordinator {
         // Out of the event handler: the move waits for the window to arrive, and its events re-enter `track`.
         DispatchQueue.main.async { [weak self] in
             guard let self, case .adopting = tracked[window.id]?.stage else { return }
-            let error = Dispatcher.adopt(window.id, onto: display)
+            let refusal: Refusal?
+            do throws(Refusal) {
+                try Dispatcher.adopt(window.id, onto: display)
+                refusal = nil
+            } catch {
+                refusal = error
+            }
             // Read again: a `layout` command may have come in while the move waited for the window to arrive.
             if case .adopting(let floating) = tracked[window.id]?.stage {
                 tracked[window.id]?.stage = floating ? .floating : .untiled
             }
-            if let error {
-                print("\(stamp()) adopt: window \(window.id) stays put, \(error.text)")
+            if let refusal {
+                print("\(stamp()) adopt: window \(window.id) stays put, \(refusal.text)")
             } else {
                 print("\(stamp()) adopt: moved new window \(window.id) of \(window.appName ?? "?") from display \(current.id) to the focused display \(display.id)")
             }
             fflush(stdout)
             // Re-reads its Space and tracks it there, or where it was if the move failed.
             windowMoved(window.id)
-            if error == nil { focus(window.id) }
+            if refusal == nil { focus(window.id) }
         }
         return true
     }

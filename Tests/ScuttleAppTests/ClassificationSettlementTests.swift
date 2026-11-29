@@ -59,13 +59,13 @@ struct ClassificationSettlementTests {
 
     @Test func explicitLayoutChoiceIsRememberedWhileSettling() {
         let owner = coordinator()
-        #expect(owner.isFloating(67) == nil)
-        #expect(!owner.setFloating(67, true))
+        #expect(owner.layout(of: 67) == nil)
+        #expect(!owner.setLayout(67, .floating))
         #expect(owner.awaitClassification(67, unsettled: true, now: 100))
-        #expect(owner.isFloating(67) == true)
-        #expect(owner.setFloating(67, false))
-        #expect(owner.isFloating(67) == false)
-        #expect(owner.setFloating(67, true))
+        #expect(owner.layout(of: 67) == .floating)
+        #expect(owner.setLayout(67, .tiling))
+        #expect(owner.layout(of: 67) == .tiling)
+        #expect(owner.setLayout(67, .floating))
         let settlement = owner.tracked[67]?.settlement
         #expect(!owner.awaitClassification(67, unsettled: false, now: 100.2))
         // track retains this snapshot while classification clears the pending entry.

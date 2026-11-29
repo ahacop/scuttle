@@ -4,8 +4,17 @@ import ScuttleConfig
 import ScuttleLayout
 import ScuttlePrivate
 
+/// Why a command was not carried out. Its text is the error reply.
+struct Refusal: Error {
+    let text: String
+    init(_ text: String) { self.text = text }
+}
+
 // Runs commands from bindings, the CLI and the menu against what exists today. Main thread only.
 // Workspaces are numbered across displays; relative workspace targets stay within one display.
+//
+// Everything below `run` answers with the text of a successful reply and throws a `Refusal` otherwise, so
+// there is one place where either becomes a `Reply`.
 enum Dispatcher {
     /// `env` is added to the environment of an `exec-and-forget`, for hooks.
     static func run(_ line: String, env: [String: String] = [:]) -> Reply {
@@ -19,96 +28,101 @@ enum Dispatcher {
     /// `window` stands in for the focused window in commands that act on one. Rules supply it directly;
     /// --window-id uses the same path after validating that the window can be targeted.
     static func run(_ command: Command, window: WindowID? = nil, env: [String: String] = [:]) -> Reply {
+        do {
+            return .ok(try perform(command, window: window, env: env))
+        } catch {
+            return .error(error.text)
+        }
+    }
+
+    // What the commands act on. The coordinator exists only once Accessibility is granted.
+    static var coordinator: Coordinator? { AppState.shared.coordinator }
+    static var model: DisplayModel { AppState.shared.displays }
+    static var numbers: WorkspaceNumbers { AppState.shared.numbers }
+
+    /// The coordinator, for commands that are nothing without tiling.
+    private static func tiling() throws(Refusal) -> Coordinator {
+        guard let coordinator else { throw Refusal("tiling is not running") }
+        return coordinator
+    }
+
+    private static func perform(_ command: Command, window: WindowID?, env: [String: String]) throws(Refusal) -> String {
         switch command {
         case .targetWindow(let id, let command):
             guard windowList().contains(where: { $0.id == id }),
                   !windowInfo(id).isMinimized,
-                  AppState.shared.coordinator?.isFloating(id) != nil,
-                  AppState.shared.numbers.number(of: windowSpace(id)) != nil else {
-                return .error("window \(id) is not a managed window on a numbered workspace; see `scuttle list-windows --all`")
+                  coordinator?.layout(of: id) != nil,
+                  numbers.number(of: windowSpace(id)) != nil else {
+                throw Refusal("window \(id) is not a managed window on a numbered workspace; see `scuttle list-windows --all`")
             }
             // Only an explicit ID changes relative workspace semantics. Rules already supply an implicit
             // window override and retain their focused-display targets.
             if case .moveWindowToWorkspace(let target, let follow) = command {
-                do {
-                    let n = try resolve(target, relativeTo: windowSpace(id))
-                    return run(.moveWindowToWorkspace(.number(n), follow: follow), window: id, env: env)
-                } catch {
-                    return error.reply
-                }
+                let n = try resolve(target, relativeTo: windowSpace(id))
+                return try perform(.moveWindowToWorkspace(.number(n), follow: follow), window: id, env: env)
             }
-            return run(command, window: id, env: env)
+            return try perform(command, window: id, env: env)
         case .workspace(let target):
-            return switchWorkspace(target)
+            return try show(resolve(target))
         case .workspaceBackAndForth:
-            let model = AppState.shared.displays
             guard let display = model.focusedDisplay(), let previous = model.previousSpace(on: display),
-                  let n = AppState.shared.numbers.number(of: previous) else {
-                return .error("no previous workspace")
+                  let n = numbers.number(of: previous) else {
+                throw Refusal("no previous workspace")
             }
-            return switchWorkspace(.number(n))
+            return try show(resolve(.number(n)))
         case .moveWindowToWorkspace(let target, let follow):
-            return moveWindowToWorkspace(target, follow: follow, window: window ?? focusedWindowID())
+            return try moveWindowToWorkspace(target, follow: follow, window: window ?? focusedWindowID())
         case .moveWindowToDisplay(let target, let follow):
-            return moveWindowToDisplay(target, follow: follow, window: window ?? focusedWindowID())
+            return try moveWindowToDisplay(target, follow: follow, window: window ?? focusedWindowID())
         case .focus(let direction, let boundaries, let action):
-            return focus(direction, boundaries: boundaries, action: action)
+            return try focus(direction, boundaries: boundaries, action: action)
         case .focusMonitor(let target):
-            return focusMonitor(target)
+            return try focusMonitor(target)
         case .focusMonitorNumber(let n):
-            return focusMonitor(number: n)
+            return try focusMonitor(number: n)
         case .layout(let names):
-            return layout(names, window: window)
-        case .move(let direction):
-            return onWorkspace("move \(direction)") { $0.move(direction) }
+            return try layout(names, window: window)
+        case .move(let side):
+            return try onWorkspace("move \(side)") { $0.move(side) }
         case .resize(let delta):
-            return onWorkspace("resize width \(delta)") { $0.resize(by: CGFloat(delta)) }
+            return try onWorkspace("resize width \(delta)") { $0.resize(by: CGFloat(delta)) }
         case .fullscreen:
-            return onWorkspace("fullscreen") { $0.toggleFullscreen(); return true }
+            return try onWorkspace("fullscreen") { $0.toggleFullscreen(); return true }
         case .switchPresetColumnWidth:
-            return onWorkspace("switch-preset-column-width") { $0.switchPresetColumnWidth() }
+            return try onWorkspace("switch-preset-column-width") { $0.switchPresetColumnWidth() }
         case .maximizeColumn:
-            return onWorkspace("maximize-column") { $0.toggleMaximizedColumn() }
+            return try onWorkspace("maximize-column") { $0.toggleMaximizedColumn() }
         case .balanceSizes:
-            return onWorkspace("balance-sizes") { $0.balanceSizes(); return true }
+            return try onWorkspace("balance-sizes") { $0.balanceSizes(); return true }
         case .clearMinimumSizes:
-            guard let coordinator = AppState.shared.coordinator else { return .error("tiling is not running") }
-            coordinator.clearMinimumSizes()
-            return .ok("cleared minimum sizes")
+            try tiling().clearMinimumSizes()
+            return "cleared minimum sizes"
         case .reloadConfig:
-            if let error = AppState.shared.loadConfig() { return .error("config: \(error)") }
-            return .ok("reloaded \(Config.userConfigURL.path)")
+            if let error = AppState.shared.loadConfig() { throw Refusal("config: \(error)") }
+            return "reloaded \(Config.userConfigURL.path)"
         case .enable(let toggle):
             let on = toggle == .toggle ? !AppState.shared.enabled : toggle == .on
             AppState.shared.setEnabled(on)
-            return .ok(on ? "enabled" : "disabled")
+            return on ? "enabled" : "disabled"
         case .listWindows(let query):
-            return listWindows(query)
+            return try listWindows(query)
         case .listWorkspaces(let query):
-            return .ok(listWorkspaces(query))
+            return listWorkspaces(query)
         case .listMonitors(let query):
-            return .ok(listMonitors(query))
+            return listMonitors(query)
         case .debugState:
-            guard let coordinator = AppState.shared.coordinator else { return .error("tiling is not running") }
-            return .ok(coordinator.debugState())
+            return try tiling().debugState()
         case .execAndForget(let shell):
             exec(["/bin/sh", "-c", shell], env: env)
-            return .ok("")
+            return ""
         }
     }
 
     // MARK: Workspaces
 
-    private struct Refusal: Error {
-        let reply: Reply
-        init(_ text: String) { reply = .error(text) }
-    }
-
     /// Relative targets step from an explicitly selected window's Space, or from the focused display's current or
     /// pending workspace so rapid requests add up. Neither wraps nor crosses displays.
     private static func resolve(_ target: WorkspaceTarget, relativeTo space: SpaceID? = nil) throws(Refusal) -> WorkspaceNumber {
-        let model = AppState.shared.displays
-        let numbers = AppState.shared.numbers
         model.reconcile()
         switch target {
         case .number(let n):
@@ -127,133 +141,125 @@ enum Dispatcher {
         }
     }
 
-    private static func switchWorkspace(_ target: WorkspaceTarget) -> Reply {
-        do {
-            return show(try resolve(target))
-        } catch {
-            return error.reply
+    /// The Space workspace `n` is and the display it is on.
+    private static func place(of n: WorkspaceNumber) throws(Refusal) -> (space: SpaceID, display: Display) {
+        guard let space = numbers.space(of: n), let display = model.display(containingSpace: space) else {
+            throw Refusal("workspace \(n) has no Space; see `scuttle doctor`")
         }
+        return (space, display)
     }
 
     /// Puts workspace `n` on screen on its display and gives that display focus. `landed` runs once it shows, in
     /// place of focusing the workspace's window.
-    private static func show(_ n: WorkspaceNumber, landed: (() -> Void)? = nil) -> Reply {
-        let model = AppState.shared.displays
-        guard let space = AppState.shared.numbers.space(of: n), let display = model.display(containingSpace: space) else {
-            return .error("workspace \(n) has no Space; see `scuttle doctor`")
-        }
+    @discardableResult
+    private static func show(_ n: WorkspaceNumber, landed: (() -> Void)? = nil) throws(Refusal) -> String {
+        let (space, display) = try place(of: n)
         // On screen and staying there; a switch still on its way is not, and takes `arrive` for when it lands.
         let showing = display.currentSpaceID == space && targetSpaceID(on: display) == space
         let elsewhere = model.focusedDisplay()?.uuid != display.uuid
-        if showing, !elsewhere, landed == nil { return .ok("already on workspace \(n)") }
+        if showing, !elsewhere, landed == nil { return "already on workspace \(n)" }
         // Arriving on a Space, macOS activates an app, which can be one whose window is on another Space when the
         // workspace has no window of the app that had focus. Focus moves to this Space.
         let arrive = landed ?? {
             model.reconcile()
             guard let shown = model.displays.first(where: { $0.uuid == display.uuid }) else { return }
             if !elsewhere, frontWindowID().flatMap(windowSpace) == shown.currentSpaceID { return }
-            _ = focus(shown, window: AppState.shared.coordinator?.workspace(on: shown)?.focused)
+            _ = try? focus(shown, window: coordinator?.workspace(on: shown)?.focused)
         }
         if showing {
             arrive()
-            return .ok("workspace \(n)")
+            return "workspace \(n)"
         }
-        guard switchSpace(toSpaceID: space, on: display, landed: arrive) else { return .error("switch to workspace \(n) failed") }
-        return .ok("workspace \(n)")
+        guard switchSpace(toSpaceID: space, on: display, landed: arrive) else { throw Refusal("switch to workspace \(n) failed") }
+        return "workspace \(n)"
     }
 
-    private static func moveWindowToWorkspace(_ target: WorkspaceTarget, follow: Bool, window wid: WindowID?) -> Reply {
-        guard let wid else { return .error("no focused window") }
-        let n: WorkspaceNumber
-        do {
-            n = try resolve(target)
-        } catch {
-            return error.reply
-        }
-        guard let space = AppState.shared.numbers.space(of: n),
-              let to = AppState.shared.displays.display(containingSpace: space) else {
-            return .error("workspace \(n) has no Space; see `scuttle doctor`")
-        }
-        if let reply = relocate(wid, to: space, on: to, destination: "workspace \(n)", follow: follow) { return reply }
+    private static func moveWindowToWorkspace(_ target: WorkspaceTarget, follow: Bool, window wid: WindowID?) throws(Refusal) -> String {
+        guard let wid else { throw Refusal("no focused window") }
+        let n = try resolve(target)
+        let (space, to) = try place(of: n)
+        let moved = try relocate(wid, to: space, on: to, destination: "workspace \(n)", follow: follow)
         // macOS activates another app when the Space left behind loses the active app's window, so focus the
-        // moved window once its workspace shows.
-        if follow { _ = show(n) { AppState.shared.coordinator?.focus(wid) } }
-        return .ok("moved window \(wid) to workspace \(n)")
+        // moved window once its workspace shows. Following goes there even when the window already was.
+        if follow {
+            _ = try? show(n) { coordinator?.focus(wid) }
+        } else if !moved {
+            return "window \(wid) is already on workspace \(n)"
+        }
+        return "moved window \(wid) to workspace \(n)"
     }
 
     // MARK: Workspace changes
 
     /// Runs a change on the focused window's workspace; `change` returns false when there was nothing to do, which
     /// succeeds like `workspace N` on the workspace showing: the window is already where it was asked to go.
-    private static func onWorkspace(_ name: String, _ change: (inout Workspace) -> Bool) -> Reply {
-        guard let coordinator = AppState.shared.coordinator else { return .error("tiling is not running") }
-        switch coordinator.command(change) {
-        case nil: return .error("\(name): the focused window is not tiled")
-        case false?: return .ok("\(name): nothing to do")
-        case true?: return .ok(name)
+    private static func onWorkspace(_ name: String, _ change: (inout Workspace) -> Bool) throws(Refusal) -> String {
+        switch try tiling().command(change) {
+        case .notTiled: throw Refusal("\(name): the focused window is not tiled")
+        case .ran(false): return "\(name): nothing to do"
+        case .ran(true): return name
         }
     }
 
     /// Floats or tiles the window: the one of `names` after the one that describes it now (see `nextLayout`).
-    private static func layout(_ names: [LayoutName], window: WindowID?) -> Reply {
-        guard let coordinator = AppState.shared.coordinator else { return .error("tiling is not running") }
-        guard let id = window ?? coordinator.focusedWindow, let floating = coordinator.isFloating(id) else { return .error("layout: no window scuttle manages is focused") }
-        let name = nextLayout(in: names, current: [floating ? .floating : .tiling])
-        coordinator.setFloating(id, name == .floating)
-        return .ok("layout \(name.rawValue)")
+    private static func layout(_ names: [LayoutName], window: WindowID?) throws(Refusal) -> String {
+        let coordinator = try tiling()
+        guard let id = window ?? coordinator.focusedWindow, let current = coordinator.layout(of: id) else {
+            throw Refusal("layout: no window scuttle manages is focused")
+        }
+        let name = nextLayout(in: names, current: [current])
+        coordinator.setLayout(id, name)
+        return "layout \(name.rawValue)"
     }
 
     // MARK: Windows
 
     /// Moves a window to the current Space of the next or previous display (wrapping around), into that
     /// Space's workspace. A floating window keeps its offset from the display's corner. Untested with two displays.
-    private static func moveWindowToDisplay(_ target: DisplayTarget, follow: Bool, window wid: WindowID?) -> Reply {
-        let model = AppState.shared.displays
+    private static func moveWindowToDisplay(_ target: DisplayTarget, follow: Bool, window wid: WindowID?) throws(Refusal) -> String {
         model.reconcile()
-        guard let wid, let from = model.display(ofWindow: wid) else { return .error("no focused window") }
+        guard let wid, let from = model.display(ofWindow: wid) else { throw Refusal("no focused window") }
         let displays = model.displays
-        guard displays.count > 1, let i = displays.firstIndex(of: from) else { return .error("no other display") }
+        guard displays.count > 1, let i = displays.firstIndex(of: from) else { throw Refusal("no other display") }
         let n = (i + (target == .next ? 1 : -1) + displays.count) % displays.count
         let to = displays[n]
-        if let reply = relocate(wid, to: to.currentSpaceID, on: to, destination: "display \(n + 1)", follow: follow) {
-            return reply
-        }
+        let moved = try relocate(wid, to: to.currentSpaceID, on: to, destination: "display \(n + 1)", follow: follow)
         // The Space is on screen, so there is nothing to show first.
-        if follow { AppState.shared.coordinator?.focus(wid) }
-        return .ok("moved window \(wid) to display \(n + 1)")
+        if follow {
+            coordinator?.focus(wid)
+        } else if !moved {
+            return "window \(wid) is already on display \(n + 1)"
+        }
+        return "moved window \(wid) to display \(n + 1)"
     }
 
     /// Moves a new window to the current Space of `display`, without telling the coordinator, which is holding it
-    /// out of the workspaces. Nil once moved, else the error.
-    static func adopt(_ wid: WindowID, onto display: Display) -> Reply? {
-        let from = AppState.shared.displays.display(ofWindow: wid)
-        if let error = move(wid, to: display.currentSpaceID, arriving: "display \(display.id)") { return error }
+    /// out of the workspaces.
+    static func adopt(_ wid: WindowID, onto display: Display) throws(Refusal) {
+        let from = model.display(ofWindow: wid)
+        try move(wid, to: display.currentSpaceID, arriving: "display \(display.id)")
         if let from { keepOffset(of: wid, from: from, to: display) }
-        return nil
     }
 
     /// Moves a window to a Space on display `to` and tells the coordinator. Only a focused window needs a
-    /// focus handoff on the Space left behind, and only when not following it. Nil lets the caller finish
-    /// --follow, even when already there; otherwise returns the reply to answer.
+    /// focus handoff on the Space left behind, and only when not following it. False when the window was already
+    /// there and nothing moved.
     private static func relocate(_ wid: WindowID, to space: SpaceID, on to: Display, destination: String,
-                                 follow: Bool) -> Reply? {
+                                 follow: Bool) throws(Refusal) -> Bool {
         let source = windowSpace(wid)
-        if source == space {
-            // Let the caller perform --follow even when no move is needed.
-            return follow ? nil : .ok("window \(wid) is already on \(destination)")
-        }
-        let refocusFrom: SpaceID? = !follow && wid == AppState.shared.coordinator?.focusedWindow ? source : nil
-        let from = AppState.shared.displays.display(ofWindow: wid)
-        if let error = move(wid, to: space, arriving: destination) { return error }
+        if source == space { return false }
+        let refocusFrom: SpaceID? = !follow && wid == coordinator?.focusedWindow ? source : nil
+        let from = model.display(ofWindow: wid)
+        try move(wid, to: space, arriving: destination)
         if let from { keepOffset(of: wid, from: from, to: to) }
-        AppState.shared.coordinator?.windowMoved(wid, refocusFrom: refocusFrom)
-        return nil
+        coordinator?.windowMoved(wid, refocusFrom: refocusFrom)
+        return true
     }
 
     /// A floating window moved to another display keeps its offset from the display's corner; the workspace places a
     /// tiled one.
     private static func keepOffset(of wid: WindowID, from: Display, to: Display) {
-        guard from.uuid != to.uuid, AppState.shared.coordinator?.isFloating(wid) != false,
+        guard from.uuid != to.uuid, coordinator?.layout(of: wid) != .tiling,
               let pid = windowPID(wid), let element = axWindow(pid: pid, wid: wid, timeout: FrameApplier.timeout) else { return }
         let frame = windowInfo(wid).frame
         var origin = CGPoint(x: to.frame.minX + max(0, frame.minX - from.frame.minX),
@@ -262,12 +268,11 @@ enum Dispatcher {
     }
 
     /// Moves a window to a Space and waits for it to arrive: the bridged move is asynchronous, and callers
-    /// act on the window's new place. Nil on success, else the error to answer.
-    private static func move(_ wid: WindowID, to space: SpaceID, arriving destination: String) -> Reply? {
-        guard moveWindows([wid], to: space) else { return .error("move failed") }
+    /// act on the window's new place.
+    private static func move(_ wid: WindowID, to space: SpaceID, arriving destination: String) throws(Refusal) {
+        guard moveWindows([wid], to: space) else { throw Refusal("move failed") }
         guard waitUntil(0.5, { windowSpace(wid) == space }) else {
-            return .error("window \(wid) did not arrive on \(destination)")
+            throw Refusal("window \(wid) did not arrive on \(destination)")
         }
-        return nil
     }
 }

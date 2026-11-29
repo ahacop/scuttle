@@ -4,11 +4,26 @@ import ScuttleLayout
 
 // What commands ask of the coordinator: workspace commands on the focused window's Space, floating, and
 // taking in a window scuttle moved to another Space.
+/// How a window shows, for `%{window-layout}`: in a column, as scuttle's fullscreen, or neither.
+enum WindowLayout: String {
+    case tiling, fullscreen, floating
+}
+
+/// What a command on a window's workspace came to.
+enum CommandOutcome<Result> {
+    /// The window is in no workspace, so nothing was run.
+    case notTiled
+    /// The command ran, and answered this.
+    case ran(Result)
+}
+
 extension Coordinator {
-    /// Settling windows are still floating on screen, unless a command has already requested tiling.
-    func isFloating(_ id: WindowID) -> Bool? {
+    /// Whether scuttle floats or tiles a window, nil for one it does not manage. This is what `layout` chooses
+    /// between: a tiling window can be without a column for a moment, as while it is minimized. Settling windows
+    /// are still floating on screen, unless a command has already requested tiling.
+    func layout(of id: WindowID) -> LayoutName? {
         guard let window = tracked[id] else { return nil }
-        return window.stage.isFloating ?? window.settlement.map { $0.floating ?? true }
+        return (window.stage.isFloating ?? window.settlement.map { $0.floating ?? true }).map { $0 ? .floating : .tiling }
     }
 
     /// The workspace of the display's current Space, if scuttle has one.
@@ -29,11 +44,11 @@ extension Coordinator {
         tiledSpace(of: id).flatMap { workspaces[$0]?.isInView(id) } ?? true
     }
 
-    /// How a window is laid out, for `%{window-layout}`: `tiling` in a column, `fullscreen` for scuttle's fullscreen,
-    /// `floating` for any window that is not tiled.
-    func layoutName(of id: WindowID) -> String {
-        guard let key = tiledSpace(of: id), let workspace = workspaces[key], workspace.contains(id) else { return "floating" }
-        return workspace.fullscreen == id ? "fullscreen" : "tiling"
+    /// How a window shows now: `tiling` in a column, `fullscreen` for scuttle's fullscreen, `floating` for any
+    /// window that has no column, managed or not.
+    func shownLayout(of id: WindowID) -> WindowLayout {
+        guard let key = tiledSpace(of: id), let workspace = workspaces[key], workspace.contains(id) else { return .floating }
+        return workspace.fullscreen == id ? .fullscreen : .tiling
     }
 
     /// The layout of the workspace on a Space, for `%{workspace-layout}`: always `scrolling`. Nil for a Space
@@ -43,20 +58,21 @@ extension Coordinator {
     }
 
     /// Runs a command on the workspace of a window (the focused one by default), focused in that workspace, and applies
-    /// what changed. Nil if the window is not tiled.
-    func command<T>(on id: WindowID? = nil, _ change: (inout Workspace) -> T) -> T? {
-        guard let id = id ?? focusedWindow, let key = tiledSpace(of: id) else { return nil }
+    /// what changed.
+    func command<T>(on id: WindowID? = nil, _ change: (inout Workspace) -> T) -> CommandOutcome<T> {
+        guard let id = id ?? focusedWindow, let key = tiledSpace(of: id) else { return .notTiled }
         edit(key) { $0.focus(id) }
-        let result = edit(key, change)
+        guard let result = edit(key, change) else { return .notTiled }
         flush()
-        return result
+        return .ran(result)
     }
 
     /// Floats a tiled window where it stands, or tiles a floating one beside the focused tile of its Space.
     /// A window held as a possible tab is released, so it cannot take over a tile once floated.
     /// During initial classification, remember the choice until AX settles. False for an unmanaged window.
     @discardableResult
-    func setFloating(_ id: WindowID, _ floating: Bool) -> Bool {
+    func setLayout(_ id: WindowID, _ layout: LayoutName) -> Bool {
+        let floating = layout == .floating
         if let settlement = tracked[id]?.settlement {
             settlement.floating = floating
             return true

@@ -60,7 +60,7 @@ func listWorkspaces(_ query: WorkspaceQuery) -> String {
 }
 
 /// Windows sorted by display, workspace, then id. Windows on no Space (minimized ones) are left out.
-func listWindows(_ query: WindowQuery) -> Reply {
+func listWindows(_ query: WindowQuery) throws(Refusal) -> String {
     let now = QueryState()
     let coordinator = AppState.shared.coordinator
     let focused = query.focused ? focusedWindowID() : nil
@@ -81,22 +81,22 @@ func listWindows(_ query: WindowQuery) -> Reply {
         let app = NSRunningApplication(processIdentifier: window.pid)
         if let bundleID = query.appBundleID, app?.bundleIdentifier != bundleID { continue }
         // Nothing is tiled on a native full-screen Space.
-        let layout = !display.userSpaces.contains(sid) ? "fullscreen" : coordinator?.layoutName(of: window.id) ?? "floating"
+        let layout: WindowLayout = !display.userSpaces.contains(sid) ? .fullscreen : coordinator?.shownLayout(of: window.id) ?? .floating
         let title = titles ? coordinator?.applier.title(pid: window.pid, id: window.id) : nil
         var values = now.monitorValues(i).merging(n.map { now.workspaceValues($0, space: sid, on: display) } ?? [:]) { a, _ in a }
         values.merge([
             "window-id": "\(window.id)", "window-title": title ?? "",
             "window-identifier": coordinator?.windowFacts.identifier(for: window.id) ?? "",
-            "window-layout": layout,
-            "window-is-floating": "\(layout == "floating")", "window-is-fullscreen": "\(layout == "fullscreen")",
+            "window-layout": layout.rawValue,
+            "window-is-floating": "\(layout == .floating)", "window-is-fullscreen": "\(layout == .fullscreen)",
             "app-name": app?.localizedName ?? window.app, "app-bundle-id": app?.bundleIdentifier ?? "",
             "app-pid": "\(window.pid)",
         ]) { a, _ in a }
         rows.append((i, n?.rawValue ?? Int.max, window.id, row(values, WindowQuery.variables)))
     }
-    if query.focused, rows.isEmpty { return .error("no window is focused") }
+    if query.focused, rows.isEmpty { throw Refusal("no window is focused") }
     rows.sort { ($0.display, $0.workspace, $0.id) < ($1.display, $1.workspace, $1.id) }
-    return .ok(query.format.render(rows.map(\.values)))
+    return query.format.render(rows.map(\.values))
 }
 
 func listMonitors(_ query: MonitorQuery) -> String {
