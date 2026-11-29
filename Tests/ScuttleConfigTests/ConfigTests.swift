@@ -163,7 +163,7 @@ struct ConfigTests {
     }
 
     @Test func `Fullscreen width`() throws {
-        #expect(try Config.parse("").fullscreenWidth(forWorkspace: 1) == 1)
+        #expect(try Config.parse("").layout(forWorkspace: 1).fullscreenWidth == 1)
         #expect(try Config.parse("fullscreen-width = 1\n").fullscreenWidth == 1, "an integer 1 is a number too")
         let config = try Config.parse("""
         fullscreen-width = 0.8
@@ -182,14 +182,14 @@ struct ConfigTests {
         """)
         let dell = Monitor(name: "DELL U3421WE", isMain: true, count: 2)
         let laptop = Monitor(name: "Built-in Retina Display", isMain: false, count: 2)
-        #expect(config.fullscreenWidth(forWorkspace: 1) == 0.8, "the top-level value")
-        #expect(config.fullscreenWidth(forWorkspace: 1, on: laptop) == 0.8)
-        #expect(config.fullscreenWidth(forWorkspace: 1, on: dell) == 0.55, "a display table overrides it; one without the key does not")
-        #expect(config.fullscreenWidth(forWorkspace: 2, on: dell) == 0.7, "a workspace table overrides the display's")
-        #expect(config.fullscreenWidth(forWorkspace: 2, on: laptop) == 0.9, "and its own display table that")
-        #expect(config.fullscreenWidth(forWorkspace: 3, on: laptop) == 0.8, "a workspace table without the key inherits")
-        #expect(config.fullscreenWidth(forWorkspace: 3, on: dell) == 0.6)
-        #expect(config.fullscreenWidth(forWorkspace: nil, on: dell) == 0.55)
+        #expect(config.layout(forWorkspace: 1).fullscreenWidth == 0.8, "the top-level value")
+        #expect(config.layout(forWorkspace: 1, on: laptop).fullscreenWidth == 0.8)
+        #expect(config.layout(forWorkspace: 1, on: dell).fullscreenWidth == 0.55, "a display table overrides it; one without the key does not")
+        #expect(config.layout(forWorkspace: 2, on: dell).fullscreenWidth == 0.7, "a workspace table overrides the display's")
+        #expect(config.layout(forWorkspace: 2, on: laptop).fullscreenWidth == 0.9, "and its own display table that")
+        #expect(config.layout(forWorkspace: 3, on: laptop).fullscreenWidth == 0.8, "a workspace table without the key inherits")
+        #expect(config.layout(forWorkspace: 3, on: dell).fullscreenWidth == 0.6)
+        #expect(config.layout(forWorkspace: nil, on: dell).fullscreenWidth == 0.55)
         assertError("fullscreen-width = 0.0\n", path: "fullscreen-width", line: 1, contains: "0.1 to 1")
         assertError("fullscreen-width = 1.5\n", path: "fullscreen-width", line: 1, contains: "0.1 to 1")
         assertError("[display.main]\nfullscreen-width = 2.0\n", path: "display.main.fullscreen-width", line: 2, contains: "0.1 to 1")
@@ -200,7 +200,7 @@ struct ConfigTests {
 
     @Test func `Lone window width cascades independently`() throws {
         #expect(try Config.parse("").loneWindowWidth == nil)
-        #expect(try Config.parse("").loneWindowWidth(forWorkspace: 1) == 1)
+        #expect(try Config.parse("").layout(forWorkspace: 1).loneWindowWidth == 1)
         #expect(Config.default.loneWindowWidth == nil)
         #expect(try Config.parse("lone-window-width = 1").loneWindowWidth == 1)
         #expect(try Config.parse("lone-window-width = 0.1").loneWindowWidth == 0.1)
@@ -228,15 +228,15 @@ struct ConfigTests {
         """)
         let dell = Monitor(name: "DELL U3421WE", isMain: true, count: 2)
         let laptop = Monitor(name: "Built-in Retina Display", isMain: false, count: 2)
-        #expect(config.loneWindowWidth(forWorkspace: 1) == 0.75)
-        #expect(config.loneWindowWidth(forWorkspace: 1, on: laptop) == 0.75)
-        #expect(config.loneWindowWidth(forWorkspace: nil, on: dell) == 0.55)
-        #expect(config.loneWindowWidth(forWorkspace: 2, on: dell) == 0.7)
-        #expect(config.loneWindowWidth(forWorkspace: 2, on: laptop) == 0.9)
-        #expect(config.loneWindowWidth(forWorkspace: 3, on: laptop) == 0.75, "exhaust the lone-window cascade before falling back")
-        #expect(config.loneWindowWidth(forWorkspace: 3, on: dell) == 0.8)
-        #expect(config.loneWindowWidth(forWorkspace: 4, on: dell) == 0.65, "an omitted display key inherits its workspace's width")
-        #expect(config.fullscreenWidth(forWorkspace: 1, on: dell) == 1)
+        #expect(config.layout(forWorkspace: 1).loneWindowWidth == 0.75)
+        #expect(config.layout(forWorkspace: 1, on: laptop).loneWindowWidth == 0.75)
+        #expect(config.layout(forWorkspace: nil, on: dell).loneWindowWidth == 0.55)
+        #expect(config.layout(forWorkspace: 2, on: dell).loneWindowWidth == 0.7)
+        #expect(config.layout(forWorkspace: 2, on: laptop).loneWindowWidth == 0.9)
+        #expect(config.layout(forWorkspace: 3, on: laptop).loneWindowWidth == 0.75, "exhaust the lone-window cascade before falling back")
+        #expect(config.layout(forWorkspace: 3, on: dell).loneWindowWidth == 0.8)
+        #expect(config.layout(forWorkspace: 4, on: dell).loneWindowWidth == 0.65, "an omitted display key inherits its workspace's width")
+        #expect(config.layout(forWorkspace: 1, on: dell).fullscreenWidth == 1)
     }
 
     @Test func `Lone window width falls back to resolved fullscreen width`() throws {
@@ -250,10 +250,10 @@ struct ConfigTests {
         fullscreen-width = 0.9
         """)
         let monitor = Monitor(name: "Built-in", isMain: true, count: 1)
-        #expect(config.loneWindowWidth(forWorkspace: 1) == 0.8)
-        #expect(config.loneWindowWidth(forWorkspace: nil, on: monitor) == 0.6)
-        #expect(config.loneWindowWidth(forWorkspace: 2) == 0.7)
-        #expect(config.loneWindowWidth(forWorkspace: 2, on: monitor) == 0.9)
+        #expect(config.layout(forWorkspace: 1).loneWindowWidth == 0.8)
+        #expect(config.layout(forWorkspace: nil, on: monitor).loneWindowWidth == 0.6)
+        #expect(config.layout(forWorkspace: 2).loneWindowWidth == 0.7)
+        #expect(config.layout(forWorkspace: 2, on: monitor).loneWindowWidth == 0.9)
     }
 
     @Test func `Lone window width validates every level`() {
@@ -599,5 +599,28 @@ struct ConfigTests {
             try Config.load(from: URL(fileURLWithPath: "/nonexistent/scuttle.toml"))
         }
         if let error { #expect("\(error)".contains("/nonexistent/scuttle.toml")) }
+    }
+
+    @Test func `One call resolves everything about a workspace on a display`() throws {
+        let config = try Config.parse("""
+        fullscreen-width = 0.9
+        default-tiling = true
+        [scrolling]
+        column-width = 0.4
+        preset-column-widths = [0.6, 0.3]
+        [display.dell]
+        lone-window-width = 0.55
+        [workspace.2]
+        tiling = false
+        fullscreen-width = 0.7
+        """)
+        let dell = Monitor(name: "DELL U3824DW", isMain: true, count: 1)
+        #expect(config.layout(forWorkspace: 1, on: dell) == WorkspaceLayout(
+            tiling: true, fullscreenWidth: 0.9, loneWindowWidth: 0.55, columnWidth: 0.4, presetColumnWidths: [0.3, 0.6]))
+        // The workspace's own table wins for what it sets; the display's still gives the rest.
+        #expect(config.layout(forWorkspace: 2, on: dell) == WorkspaceLayout(
+            tiling: false, fullscreenWidth: 0.7, loneWindowWidth: 0.55, columnWidth: 0.4, presetColumnWidths: [0.3, 0.6]))
+        // With no display to go by, a lone window falls back to the fullscreen width.
+        #expect(config.layout(forWorkspace: nil).loneWindowWidth == 0.9)
     }
 }

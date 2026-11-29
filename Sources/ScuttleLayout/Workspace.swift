@@ -1,10 +1,53 @@
 import CoreGraphics
 
-/// One Space's tiling state: the strip of columns, focus, fullscreen and the geometry settings used to lay it out.
+/// One Space's tiling state: the strip of columns, focus and fullscreen, laid out in a `frame` by its `settings`.
 public struct Workspace: Equatable, Sendable {
-    /// The Space's visible rect, top-left origin.
-    public var bounds: CGRect
-    public var gaps: Gaps
+    /// Where a workspace is laid out: what its display gives it. All of it changes together, when the display
+    /// does.
+    public struct Frame: Equatable, Sendable {
+        /// The Space's visible rect, top-left origin.
+        public var bounds: CGRect
+        public var gaps: Gaps
+        /// The edges of `bounds` with another display beyond them, where a window cannot hang over.
+        public var walls: Set<Side>
+
+        public init(bounds: CGRect, gaps: Gaps = .zero, walls: Set<Side> = []) {
+            self.bounds = bounds
+            self.gaps = gaps
+            self.walls = walls
+        }
+    }
+
+    /// How a workspace sizes its windows: what the config says of it. Widths are shares of the width inside the
+    /// outer gaps.
+    public struct Settings: Equatable, Sendable {
+        /// The width of a new column.
+        public var columnWidth: Double
+        /// The widths `switch-preset-column-width` steps through, narrowest first. niri's by default.
+        public var presetColumnWidths: [Double]
+        /// The share a fullscreen window takes, centred. 1 fills the width.
+        public var fullscreenWidth: Double
+        /// A lone window's share, or nil to keep using the fullscreen width.
+        public var loneWindowWidth: Double?
+
+        public init(columnWidth: Double = 0.5, presetColumnWidths: [Double] = [0.33333, 0.5, 0.66667],
+                    fullscreenWidth: Double = 1, loneWindowWidth: Double? = nil) {
+            self.columnWidth = columnWidth
+            self.presetColumnWidths = presetColumnWidths
+            self.fullscreenWidth = fullscreenWidth
+            self.loneWindowWidth = loneWindowWidth
+        }
+    }
+
+    public var frame: Frame
+    public var settings: Settings
+    public var bounds: CGRect { frame.bounds }
+    public var gaps: Gaps { frame.gaps }
+    var walls: Set<Side> { frame.walls }
+    var columnWidth: Double { settings.columnWidth }
+    var presetColumnWidths: [Double] { settings.presetColumnWidths }
+    var fullscreenWidth: Double { settings.fullscreenWidth }
+    var loneWindowWidth: Double? { settings.loneWindowWidth }
     /// The strip: its columns left to right, possibly none.
     public internal(set) var columns: [Column] = []
     /// The focused window, if any.
@@ -14,24 +57,18 @@ public struct Workspace: Equatable, Sendable {
     var isFullscreen = false
     /// The window shown fullscreen over the strip, if any.
     public var fullscreen: WindowID? { isFullscreen ? focused : nil }
-    /// The share of the width inside the outer gaps a fullscreen window takes, centred. 1 fills the width.
-    public var fullscreenWidth = 1.0
-    /// A lone window's share, or nil to keep using the fullscreen width.
-    public var loneWindowWidth: Double?
-    /// The width of a new column, as a share of the width inside the outer gaps.
-    public var columnWidth = 0.5
-    /// The widths `switch-preset-column-width` steps through, as shares, narrowest first. niri's by default.
-    public var presetColumnWidths: [Double] = Workspace.defaultPresetColumnWidths
-    public static let defaultPresetColumnWidths = [0.33333, 0.5, 0.66667]
     /// How far the strip is scrolled, in points from its start. The layout clamps it.
     var scrollOffset: CGFloat = 0
-    /// The edges of `bounds` with another display beyond them, where a window cannot hang over.
-    public var walls: Set<Side> = []
 
     /// An empty workspace.
+    public init(frame: Frame, settings: Settings = Settings()) {
+        self.frame = frame
+        self.settings = settings
+    }
+
+    /// An empty workspace with the default settings and no walls.
     public init(bounds: CGRect, gaps: Gaps = .zero) {
-        self.bounds = bounds
-        self.gaps = gaps
+        self.init(frame: Frame(bounds: bounds, gaps: gaps))
     }
 
     /// All windows, left to right: one per column.

@@ -276,19 +276,21 @@ final class Coordinator {
         flush()
     }
 
-    /// Bounds and gaps of every workspace from the display its Space is on now, which can have moved, resized or become
+    /// The frame of every workspace from the display its Space is on now, which can have moved, resized or become
     /// main, or be another display, as when macOS moves a disconnected display's Spaces. A workspace whose Space is on
     /// no display is left as it is; one whose layout this changes is marked dirty.
     private func fitToDisplays() {
         for key in workspaces.keys {
             guard let display = displays.display(containingSpace: key) else { continue }
-            let (bounds, gaps, walls) = (area(of: display), self.gaps(on: display), self.walls(of: display))
-            edit(key) {
-                $0.bounds = bounds
-                $0.gaps = gaps
-                $0.walls = walls
-            }
+            let frame = frame(on: display)
+            edit(key) { $0.frame = frame }
         }
+    }
+
+    /// Where a workspace on the display is laid out: its tiling area, the config's gaps for it, and its walls.
+    private func frame(on display: Display) -> Workspace.Frame {
+        Workspace.Frame(bounds: area(of: display), gaps: ScuttleLayout.Gaps(config.gaps(for: displays.monitor(display))),
+                        walls: walls(of: display))
     }
 
     /// The sides of a display with another display right against them, which a scrolled-out window must not
@@ -309,9 +311,7 @@ final class Coordinator {
     func moveTree(from: SpaceID, to: SpaceID) {
         guard from != to, let display = displays.display(containingSpace: to), workspaces[to]?.windows.isEmpty != false,
               var workspace = workspaces.removeValue(forKey: from) else { return }
-        workspace.bounds = area(of: display)
-        workspace.gaps = gaps(on: display)
-        workspace.walls = walls(of: display)
+        workspace.frame = frame(on: display)
         workspaces[to] = workspace
         for (id, window) in tracked where window.stage.space == from { tracked[id]?.stage = .tiled(to) }
     }
@@ -319,12 +319,7 @@ final class Coordinator {
     /// Resolve layout settings by a Space's current numbered position and display, which can change when Spaces
     /// are reordered or displays come and go.
     private func configureWorkspaces() {
-        for key in workspaces.keys {
-            workspaces[key]!.columnWidth = config.scrolling.columnWidth
-            workspaces[key]!.presetColumnWidths = config.scrolling.presetColumnWidths
-            workspaces[key]!.fullscreenWidth = fullscreenWidth(for: key)
-            workspaces[key]!.loneWindowWidth = loneWindowWidth(for: key)
-        }
+        for key in workspaces.keys { workspaces[key]?.settings = Workspace.Settings(layout(for: key)) }
     }
 
     /// An auto-hidden Dock reserves no space, even when macOS reports its shown strip.
@@ -332,25 +327,10 @@ final class Coordinator {
         tilingArea(frame: display.frame, visible: display.visibleArea, dockAutohides: dockAutohides())
     }
 
-    private func gaps(on display: Display) -> ScuttleLayout.Gaps {
-        ScuttleLayout.Gaps(config.gaps(for: displays.monitor(display)))
-    }
-
-    /// The settings of the Space's workspace, by its current number, on the display it is on now.
-    func settings(for space: SpaceID) -> WorkspaceSettings {
-        config.settings(forWorkspace: AppState.shared.numbers.number(of: space),
-                        on: displays.display(containingSpace: space).map(displays.monitor))
-    }
-
-    /// The fullscreen share follows the Space's current workspace number and display.
-    private func fullscreenWidth(for space: SpaceID) -> Double {
-        config.fullscreenWidth(forWorkspace: AppState.shared.numbers.number(of: space),
-                               on: displays.display(containingSpace: space).map(displays.monitor))
-    }
-
-    private func loneWindowWidth(for space: SpaceID) -> Double {
-        config.loneWindowWidth(forWorkspace: AppState.shared.numbers.number(of: space),
-                               on: displays.display(containingSpace: space).map(displays.monitor))
+    /// What the config says of the Space's workspace, by its current number, on the display it is on now.
+    func layout(for space: SpaceID) -> WorkspaceLayout {
+        config.layout(forWorkspace: AppState.shared.numbers.number(of: space),
+                      on: displays.display(containingSpace: space).map(displays.monitor))
     }
 
     /// The Space of the workspace the window has a column in, nil for a window that is not tiled now.
@@ -534,15 +514,10 @@ final class Coordinator {
     private func key(of window: Window) -> SpaceID? {
         guard let key = window.spaceID, let display = displays.display(containingSpace: key),
               display.userSpaces.contains(key) else { return nil }
-        let settings = settings(for: key)
-        guard settings.tiling else { return nil }
+        let layout = layout(for: key)
+        guard layout.tiling else { return nil }
         if workspaces[key] == nil {
-            workspaces[key] = Workspace(bounds: area(of: display), gaps: gaps(on: display))
-            workspaces[key]!.columnWidth = config.scrolling.columnWidth
-            workspaces[key]!.presetColumnWidths = config.scrolling.presetColumnWidths
-            workspaces[key]!.fullscreenWidth = fullscreenWidth(for: key)
-            workspaces[key]!.loneWindowWidth = loneWindowWidth(for: key)
-            workspaces[key]!.walls = walls(of: display)
+            workspaces[key] = Workspace(frame: frame(on: display), settings: Workspace.Settings(layout))
         }
         return key
     }

@@ -34,6 +34,13 @@ extension DisplayModel {
     }
 }
 
+extension Workspace.Settings {
+    init(_ layout: WorkspaceLayout) {
+        self.init(columnWidth: layout.columnWidth, presetColumnWidths: layout.presetColumnWidths,
+                  fullscreenWidth: layout.fullscreenWidth, loneWindowWidth: layout.loneWindowWidth)
+    }
+}
+
 extension ScuttleLayout.Gaps {
     init(_ gaps: ScuttleConfig.Gaps) {
         self.init(inner: CGFloat(gaps.inner),

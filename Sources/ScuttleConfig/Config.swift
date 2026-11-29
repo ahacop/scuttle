@@ -165,7 +165,7 @@ public struct Config: Equatable {
 public struct WorkspaceSettings: Equatable {
     public var tiling: Bool
     /// `fullscreen-width` from this table or the workspace's it inherits from; nil leaves it to the display's or
-    /// the top-level value. See `Config.fullscreenWidth(forWorkspace:on:)`.
+    /// the top-level value. See `Config.layout(forWorkspace:on:)`.
     public var fullscreenWidth: Double?
     /// A lone window's share from this table or its workspace, before display and top-level resolution.
     public var loneWindowWidth: Double?
@@ -201,10 +201,35 @@ public struct WorkspaceOnDisplay: Equatable {
     public var settings: WorkspaceSettings
 }
 
+/// Everything the config says of one workspace on one display, with every level of the config resolved: the
+/// workspace's own tables, the display's, and the top-level values.
+public struct WorkspaceLayout: Equatable {
+    /// Whether the workspace is tiled at all.
+    public var tiling: Bool
+    /// The share of the width a fullscreen window takes.
+    public var fullscreenWidth: Double
+    /// The share a lone window takes.
+    public var loneWindowWidth: Double
+    /// A new column's width, as a share.
+    public var columnWidth: Double
+    /// The widths `switch-preset-column-width` steps through, narrowest first.
+    public var presetColumnWidths: [Double]
+}
+
 extension Config {
+    /// The resolved layout of the workspace with this number, or of an unnumbered one, on `monitor`. The one
+    /// question to ask of the config about a workspace; the functions below are the levels it resolves, and
+    /// are not for use outside the config.
+    public func layout(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> WorkspaceLayout {
+        WorkspaceLayout(tiling: settings(forWorkspace: number, on: monitor).tiling,
+                        fullscreenWidth: fullscreenWidth(forWorkspace: number, on: monitor),
+                        loneWindowWidth: loneWindowWidth(forWorkspace: number, on: monitor),
+                        columnWidth: scrolling.columnWidth, presetColumnWidths: scrolling.presetColumnWidths)
+    }
+
     /// The settings of the workspace with this number, the top-level ones for an unnumbered workspace. On
     /// `monitor`, the workspace's most specific matching display table replaces them, the last of equals winning.
-    public func settings(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> WorkspaceSettings {
+    func settings(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> WorkspaceSettings {
         let settings = number.flatMap { workspaceLayouts[$0] } ?? WorkspaceSettings(tiling: defaultTiling)
         guard let monitor else { return settings }
         var best: WorkspaceOnDisplay?
@@ -218,14 +243,14 @@ extension Config {
     /// The share of the width a fullscreen window takes on the workspace with this number on
     /// `monitor`: the workspace's own tables' value, else the most specific matching `[display.<pattern>]`'s, else
     /// the top-level `fullscreen-width`.
-    public func fullscreenWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
+    private func fullscreenWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).fullscreenWidth { return width }
         guard let monitor else { return fullscreenWidth }
         return overrides(for: monitor).last { $0.fullscreenWidth != nil }?.fullscreenWidth ?? fullscreenWidth
     }
 
     /// Resolve the lone-window share independently, falling back only after every level has been checked.
-    public func loneWindowWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
+    private func loneWindowWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).loneWindowWidth { return width }
         if let monitor, let width = overrides(for: monitor).last(where: { $0.loneWindowWidth != nil })?.loneWindowWidth {
             return width

@@ -9,8 +9,8 @@ private let peek = Workspace.peek
 /// between 0 and 1000, inside the gutters, when it has no gaps or walls.
 private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set<Side> = []) -> Workspace {
     var ws = Workspace(bounds: rect(-peek, 0, 1000 + 2 * peek, 600), gaps: gaps)
-    ws.columnWidth = width
-    ws.walls = walls
+    ws.settings.columnWidth = width
+    ws.frame.walls = walls
     for id in 0..<n { ws.insert(WindowID(id + 1)) }
     return ws
 }
@@ -234,10 +234,10 @@ struct ColumnWidthTests {
 
     @Test func `Presets come from the workspace`() {
         var ws = strip(3)
-        ws.presetColumnWidths = [0.25, 0.75]
+        ws.settings.presetColumnWidths = [0.25, 0.75]
         ws.switchPresetColumnWidth()
         #expect(width(ws, 3) == 750)
-        ws.presetColumnWidths = [0.75]
+        ws.settings.presetColumnWidths = [0.75]
         #expect(ws.switchPresetColumnWidth() == false, "already the only preset")
     }
 
@@ -291,7 +291,7 @@ struct ColumnWidthTests {
 
     @Test func `A column opened full width restores to the default width`() {
         var ws = strip(2, width: 1)
-        ws.columnWidth = 0.5
+        ws.settings.columnWidth = 0.5
         ws.toggleMaximizedColumn()
         #expect(width(ws, 2) == 500)
     }
@@ -310,7 +310,7 @@ struct ColumnWidthTests {
         #expect(ws.fullscreen == nil)
         #expect(width(ws, 2) == 667)
         ws.toggleFullscreen()
-        ws.presetColumnWidths = [0.66667]
+        ws.settings.presetColumnWidths = [0.66667]
         #expect(ws.switchPresetColumnWidth() == true, "ending fullscreen is a change even at the only preset")
         ws.toggleFullscreen()
         #expect(ws.toggleMaximizedColumn() == true)

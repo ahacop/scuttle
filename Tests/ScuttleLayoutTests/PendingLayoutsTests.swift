@@ -32,7 +32,7 @@ struct PendingLayoutsTests {
         scheduler.cancel()
         pending.pause([1])
         for width in [800, 1200, 900] {
-            strip.bounds = rect(0, 0, CGFloat(width), 600)
+            strip.frame.bounds = rect(0, 0, CGFloat(width), 600)
             pending.mark(1)
             #expect(pending.take(visible: [1], existing: [1]).isEmpty)
         }

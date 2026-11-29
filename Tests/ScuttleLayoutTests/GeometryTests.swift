@@ -50,7 +50,7 @@ struct FullscreenTests {
     @Test func `Fullscreen width narrows the window and centres it`() {
         var ws = workspace(3, bounds: rect(0, 0, 1010, 610), gaps: Gaps(all: 10))
         let tiled = ws.layout().frames
-        ws.fullscreenWidth = 0.5
+        ws.settings.fullscreenWidth = 0.5
         ws.focus(2)
         ws.toggleFullscreen()
         #expect(ws.layout().frames[2] == rect(258, 10, 495, 590))
