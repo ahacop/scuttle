@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15
 
 - `[scrolling] center-focused-column` chooses where focusing a column scrolls the strip, as niri's option of the same name. `'never'`, the default, scrolls just far enough to show it, as before. `'always'` puts the focused column in the middle of the display, the first and last too. `'on-overflow'` centers a column that doesn't fit on the display beside its neighbour on the side focus came from, and otherwise scrolls just far enough; like niri, it can center the first or last column, leaving empty space beside it. `'on-overflow-stop-at-ends'` does the same but never scrolls past either end of the strip.
 
