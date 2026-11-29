@@ -341,6 +341,12 @@ td:first-child {
   white-space: nowrap;
 }
 
+/* Command syntax can be long: let it wrap at its spaces, so the description beside it keeps room to read. */
+.commands td:first-child {
+  width: 40%;
+  white-space: normal;
+}
+
 /* Figures */
 
 figure {
