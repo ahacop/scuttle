@@ -7,6 +7,7 @@
 - A command scuttle does not know, in a binding, a `[[rules]]` `run` or a hook, is a config error now, shown with its key and line like any other. Before, the config loaded and the command was skipped when it would have run, and only `scuttle doctor` said so.
 - `[swipe] vertical` is gone. A column holds one window, so a swipe up or down never had a window to focus and was always passed to macOS; it still is.
 - A window's border goes as soon as the window starts to minimize, instead of staying on screen until the Dock's animation ended. A window coming back from the Dock gets its border when it arrives, not before.
+- An app that is slow to answer as one of its windows opens holds up scuttle's key bindings for half a second at most. Before, scuttle could wait a second on each of the window's details it reads, several seconds in all.
 
 ## 0.10
 
