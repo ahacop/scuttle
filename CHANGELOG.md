@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A new Safari window no longer covers part of the column on its right. Safari tells macOS how narrow its windows go only once another app is active, so in 0.9 its column was laid out too narrow until then. A window that refuses a size, and whose limits macOS does not have yet, is now asked once more for a smaller size at once: if it comes back the same, that is its minimum, and its neighbours make room right away.
+
 ## 0.9
 
 - A column is never narrower than its window's minimum size or wider than its maximum, from the first time the window is placed. scuttle reads both from macOS, which most apps tell their limits. Until now a minimum was only worked out after the window had refused two different sizes, and overlapped its neighbour until then; a maximum was not known at all, and left a gap. Apps that tell macOS nothing are still found out the old way. `debug-state` lists the limits under `size-limits`.

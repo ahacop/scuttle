@@ -267,6 +267,38 @@ struct FrameSchedulerTests {
         #expect(refusing.minimumSizes == [10: CGSize(width: 500, height: 400)])
     }
 
+    @Test func `A refusal by a window nothing is known of is confirmed in the same pass`() {
+        // Like a new Safari window: 574 wide at least, and the window server not told so yet.
+        var frame = CGRect.zero
+        var asked: [CGFloat] = []
+        let scheduler = FrameScheduler(settle: 0, unsure: { $0 == 10 }, read: { _ in frame }, write: { job in
+            asked.append(job.frame.width)
+            frame = CGRect(origin: job.frame.origin, size: job.frame.size.grown(to: CGSize(width: 574, height: 0)))
+        })
+        let results = submitAndWait(scheduler, [job(1, 10, 0, width: 480)])
+        #expect(asked == [480, 480, 448], "written, retried, then asked for less")
+        #expect(scheduler.minimumSizes == [10: CGSize(width: 574, height: 0)])
+        #expect(results[0].got?.width == 574)
+        _ = submitAndWait(scheduler, [job(1, 10, 0, width: 480)])
+        #expect(asked.count == 3, "at its minimum, it is not written again")
+    }
+
+    @Test func `A window nothing is known of that snaps to a grid is put back and not asked for less again`() {
+        var frame = CGRect.zero
+        var asked: [CGFloat] = []
+        let scheduler = FrameScheduler(settle: 0, unsure: { _ in true }, read: { _ in frame }, write: { job in
+            asked.append(job.frame.width)
+            frame = CGRect(origin: job.frame.origin, size: CGSize(width: (job.frame.width / 7).rounded(.up) * 7, height: job.frame.height))
+        })
+        let results = submitAndWait(scheduler, [job(1, 10, 0, width: 480)])
+        #expect(asked == [480, 480, 448, 480], "asked for less, it went smaller, so it gets its size back")
+        #expect(results[0].got?.width == 483)
+        #expect(scheduler.minimumSizes == [:])
+        _ = submitAndWait(scheduler, [job(1, 10, 0, width: 200)])
+        #expect(asked == [480, 480, 448, 480, 200, 200])
+        #expect(scheduler.minimumSizes == [:])
+    }
+
     @Test func `An app that catches up shows no minimum`() {
         var lagging = true
         let scheduler = FrameScheduler(settle: 0, read: { job in

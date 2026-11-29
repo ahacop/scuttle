@@ -53,27 +53,33 @@ public final class FrameScheduler: @unchecked Sendable {
     /// Whether a step writes only what differs from the window's last step: see `step(_:known:)`.
     private let stepsWriteChanges: Bool
     private let alive: (Int32) -> Bool
+    private let unsure: (WindowID) -> Bool
 
     private let lock = NSLock()
     private var apps: [Int32: App] = [:]
     private var minimums: [WindowID: CGSize] = [:]
     /// The last refusal of each window: a minimum once a pass asking for another size sees the same one.
     private var candidates: [WindowID: Refusal] = [:]
+    /// Windows asked for a smaller size to confirm a refusal that came back smaller: they snap to a grid.
+    private var snapping: Set<WindowID> = []
     /// Bumped by `cancel`; writes queued under an older generation are dropped.
     private var generation = 0
 
     /// `prepare` runs once per process before its first write; `read`, `write`, `move` (position only) and
     /// `resize` (size only) run on that process's queue. `beforeBatch` refreshes app state before every nonempty drain.
-    /// `alive` says whether a process is still running.
+    /// `alive` says whether a process is still running. `unsure` says whether nothing is known yet of how small a
+    /// window goes, so that a refusal is worth confirming at once: see `confirm`.
     public init(settle: TimeInterval = 0.1, prepare: @escaping (Int32) -> Void = { _ in },
                 beforeBatch: @escaping (Int32) -> Void = { _ in },
                 alive: @escaping (Int32) -> Bool = { kill($0, 0) == 0 || errno == EPERM },
+                unsure: @escaping (WindowID) -> Bool = { _ in false },
                 read: @escaping (FrameJob) -> CGRect?, write: @escaping (FrameJob) -> Void,
                 move: ((FrameJob) -> Void)? = nil, resize: ((FrameJob) -> Void)? = nil, stepsWriteChanges: Bool = false) {
         self.settle = settle
         self.prepare = prepare
         self.beforeBatch = beforeBatch
         self.alive = alive
+        self.unsure = unsure
         self.read = read
         self.write = write
         self.move = move ?? write
@@ -154,6 +160,7 @@ public final class FrameScheduler: @unchecked Sendable {
         lock.withLock {
             minimums[id] = nil
             candidates[id] = nil
+            snapping.remove(id)
             for app in apps.values { app.latest[id] = nil }
             // What steps wrote is the queue's alone, so it is cleared there, after anything already queued.
             for app in apps.values { app.queue.async { app.written[id] = nil; app.stepSizes[id] = nil } }
@@ -187,7 +194,7 @@ public final class FrameScheduler: @unchecked Sendable {
 
     /// Forgets every minimum size and refusal, so windows are asked for their tiles again.
     public func forgetMinimums() {
-        lock.withLock { minimums = [:]; candidates = [:] }
+        lock.withLock { minimums = [:]; candidates = [:]; snapping = [] }
     }
 
     /// Drops every frame not written yet, including a second try already under way. Completions still run,
@@ -281,7 +288,52 @@ public final class FrameScheduler: @unchecked Sendable {
             guard live(results[i].job) else { continue }
             recordMinimum(results[i], stepSizes: stepSizes[results[i].job.id] ?? [])
         }
+        confirm(&results, among: retried, stepSizes: stepSizes, live: live)
         return results
+    }
+
+    /// Asks windows that have just refused a size, and of which nothing is known (`unsure`), for one 32 pt
+    /// smaller, without waiting for a later pass to ask something else. Safari tells the window server how small
+    /// its windows go only once it is no longer the active app, and until then a new window of its would stay
+    /// wider than its column, over its neighbour. A window that comes back the same has a minimum, laid out
+    /// around as soon as this pass reports. One that comes back smaller snaps to a grid: it is written the size
+    /// first asked again, and never asked this way a second time.
+    private func confirm(_ results: inout [FrameResult], among retried: [Int], stepSizes: [WindowID: Set<CGSize>],
+                         live: (FrameJob) -> Bool) {
+        let probes: [(index: Int, job: FrameJob)] = retried.compactMap { i in
+            var job = results[i].job
+            guard live(job), unsure(job.id) else { return nil }
+            let refusal: Refusal? = lock.withLock {
+                guard !snapping.contains(job.id), let refusal = candidates[job.id] else { return nil }
+                let known = minimums[job.id] ?? .zero
+                return known.grown(to: refusal.got) == known ? nil : refusal
+            }
+            guard let refusal else { return nil }
+            if refusal.got.width > 0 { job.frame.size.width = max(job.frame.width - 32, 1) }
+            if refusal.got.height > 0 { job.frame.size.height = max(job.frame.height - 32, 1) }
+            return (i, job)
+        }
+        guard !probes.isEmpty else { return }
+        for probe in probes { write(probe.job) }
+        wait()
+        var restored: [Int] = []
+        for probe in probes {
+            guard let got = read(probe.job), let before = results[probe.index].got else { continue }
+            if abs(got.width - before.width) <= 2, abs(got.height - before.height) <= 2 {
+                var result = results[probe.index]
+                result.job = probe.job
+                result.got = got
+                recordMinimum(result, stepSizes: stepSizes[probe.job.id] ?? [])
+                continue
+            }
+            lock.withLock { snapping.insert(probe.job.id); candidates[probe.job.id] = nil }
+            guard live(results[probe.index].job) else { continue }
+            write(results[probe.index].job)
+            restored.append(probe.index)
+        }
+        guard !restored.isEmpty else { return }
+        wait()
+        for i in restored { results[i].got = read(results[i].job) }
     }
 
     /// The job's frame grown to the window's recorded minimum size: as close as the window will come.

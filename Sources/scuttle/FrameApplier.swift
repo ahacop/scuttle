@@ -34,6 +34,10 @@ final class FrameApplier {
         }
         scheduler = FrameScheduler(
             beforeBatch: { pid in Self.suppressEnhancedUI(pid) },
+            // All zeros: the app has not told the window server its windows' limits yet.
+            unsure: { id in
+                scuttle_window_size_limits([NSNumber(value: id)])[NSNumber(value: id)]?.allSatisfy { $0.doubleValue == 0 } ?? false
+            },
             read: { [unowned self] job in withElement(pid: job.pid, id: job.id, frame) ?? nil },
             write: { [unowned self] job in
                 guard let permit = writes.permit else { return }
