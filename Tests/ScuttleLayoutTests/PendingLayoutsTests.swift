@@ -22,7 +22,7 @@ struct PendingLayoutsTests {
                 lock.withLock { observed.append(job); frames[job.id] = job.frame }
             })
         var animation = FrameAnimation(from: rect(0, 0, 50, 50), to: strip.layout().frames[1]!)
-        _ = animation.step(Spring(response: 1, damping: 0.9), dt: 1.0 / 60, timeout: 4)
+        _ = animation.step(Ease(duration: 1), dt: 1.0 / 60, timeout: 4)
         scheduler.step([FrameJob(pid: 1, id: 1, frame: animation.frame)])
         let began = entered.wait(timeout: .now() + 2)
         #expect(began == .success)
@@ -46,7 +46,7 @@ struct PendingLayoutsTests {
         release.signal()
         release.signal()
         #expect(done.wait(timeout: .now() + 2) == .success)
-        #expect(lock.withLock { observed == final }, "neither the interrupted spring nor intermediate layouts replay")
+        #expect(lock.withLock { observed == final }, "neither the interrupted glide nor intermediate layouts replay")
         #expect(pending.take(visible: [1], existing: [1]).isEmpty)
     }
 

@@ -1,29 +1,5 @@
 import CoreGraphics
 
-/// A damped spring on one value, SwiftUI style: `response` is roughly the time to arrive,
-/// `damping` 1 arrives without overshoot. Semi-implicit Euler with substeps short enough to stay stable.
-public struct Spring: Equatable, Sendable {
-    public let stiffness: Double
-    public let friction: Double
-
-    public init(response: Double, damping: Double) {
-        let omega = 2 * Double.pi / max(response, 0.001)
-        stiffness = omega * omega
-        friction = 2 * damping * omega
-    }
-
-    /// Advance `value` and `velocity` towards `target` by `dt` seconds.
-    public func step(_ value: inout Double, _ velocity: inout Double, to target: Double, dt: Double) {
-        let limit = 0.5 / max(stiffness.squareRoot(), friction)
-        let steps = max(1, Int((dt / limit).rounded(.up)))
-        let h = dt / Double(steps)
-        for _ in 0..<steps {
-            velocity += (stiffness * (target - value) - friction * velocity) * h
-            value += velocity * h
-        }
-    }
-}
-
 /// A fixed-length glide: a cubic Hermite curve from where a value is, at the speed it has, to its target at rest,
 /// `duration` seconds later. From rest it eases in and out. Unlike a spring it has no tail, so a window spends
 /// no frames creeping its last few points, each of which costs the app a redraw.
@@ -35,7 +11,7 @@ public struct Ease: Equatable, Sendable {
     }
 }
 
-/// One window moving from where it is to its tile: x, y, width and height each on the same spring,
+/// One window moving from where it is to its tile: x, y, width and height each on the same curve,
 /// so shared edges of neighbouring windows move together. With `snapsSize`, the size goes to the target's at
 /// once and only the position glides: an app redraws its contents for every new size, and most cannot keep up
 /// with one a frame, so a size change in steps stutters where a move alone does not.
@@ -84,20 +60,6 @@ public struct FrameAnimation: Equatable, Sendable {
         origin = value
         originVelocity = velocity
         snapSize()
-    }
-
-    /// Advance by `dt` seconds. True once at rest on the target, or after `timeout` seconds.
-    public mutating func step(_ spring: Spring, dt: Double, timeout: Double) -> Bool {
-        age += dt
-        let goal = Self.components(target)
-        for i in 0..<4 { spring.step(&value[i], &velocity[i], to: goal[i], dt: dt) }
-        let settled = (0..<4).allSatisfy { abs(value[$0] - goal[$0]) < 0.5 && abs(velocity[$0]) < 10 }
-        if settled || age >= timeout {
-            value = goal
-            velocity = [0, 0, 0, 0]
-            return true
-        }
-        return false
     }
 
     /// Whether the size is on its way too, not only the position.
