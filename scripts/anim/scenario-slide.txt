@@ -7,7 +7,7 @@ focus right
 sleep 0.9
 focus left
 sleep 0.9
-# The first switch to workspace 4 cuts: scuttle has no image of it yet.
+# The first switch to workspace 4 slides to the image scuttle put together of it when it started.
 workspace 4
 sleep 1.2
 # Up to the windows and back down, three times.
