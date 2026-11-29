@@ -134,3 +134,8 @@ NSArray<NSNumber *> *scuttle_space_window_ids(uint64_t spaceID, bool includeMini
     CFRelease(windows);
     return result;
 }
+
+int scuttle_space_type(uint64_t spaceID)
+{
+    return SLSSpaceGetType(scuttle_connection(), spaceID);
+}

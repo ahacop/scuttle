@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 typedef NS_ENUM(int, ScuttleSpaceType) {
     ScuttleSpaceTypeUser = 0,
     ScuttleSpaceTypeSystem = 2,
+    // The Dock's, holding a window for as long as its minimize or restore animation runs (seen on 27.2).
+    ScuttleSpaceTypeMinimize = 3,
     ScuttleSpaceTypeFullscreen = 4,
 };
 
@@ -41,6 +43,9 @@ uint64_t scuttle_window_space_id(uint32_t windowID);
 
 // Window IDs on a Space, filtered like yabai space_window_list.
 NSArray<NSNumber *> *scuttle_space_window_ids(uint64_t spaceID, bool includeMinimized);
+
+// SLSSpaceGetType of any Space, including ones no display lists. A ScuttleSpaceType, or a value it does not name.
+int scuttle_space_type(uint64_t spaceID);
 
 // Makes scuttle the front process, as a user's own switch to it would. AppKit's activation is a request macOS
 // declines for an app the user is not interacting with; this is not. False if the window server refused.

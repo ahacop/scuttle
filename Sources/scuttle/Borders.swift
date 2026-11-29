@@ -23,6 +23,9 @@ final class BorderManager {
     private var refocusScheduled = false
     /// Windows whose borders are stretched and due to be drawn for their size. See `settle`.
     private var settling: Set<UInt32> = []
+    /// Windows the Dock is minimizing or restoring, by the Space it holds them on meanwhile. WindowServer calls a
+    /// window minimized only once its animation ends, and visible as soon as the one back begins.
+    private var inDock: [UInt64: Set<UInt32>] = [:]
     private let decorates: (Window, Borders) -> Bool
     /// Whether scuttle is animating the window: its border is then the tracker's, which keeps it on the window
     /// from its own thread, frame by frame.
@@ -67,6 +70,12 @@ final class BorderManager {
 
     func handle(_ event: WindowEvent) {
         switch event.kind {
+        case .spaceCreated: dockTook(event.spaceID)
+        // The flush this event asks for shows the border of a window that came back.
+        case .spaceDestroyed: inDock[event.spaceID] = nil
+        default: break
+        }
+        switch event.kind {
         case .spaceChange, .spaceCreated, .spaceDestroyed:
             pending.refocus = true
             pending.all = true
@@ -110,6 +119,19 @@ final class BorderManager {
             }
         }
         scheduleFlush()
+    }
+
+    /// A Space was created. If it is the Dock's for a minimize or restore, the borders of its windows hide now,
+    /// not at the flush, and stay hidden until the Space goes: the window is no longer where the border is.
+    private func dockTook(_ space: UInt64) {
+        guard scuttle_space_type(space) == ScuttleSpaceType.minimize.rawValue else { return }
+        let ids = Set(scuttle_space_window_ids(space, true).map(\.uint32Value))
+        guard !ids.isEmpty else { return }
+        inDock[space] = ids
+        for id in ids {
+            tracker.remove(id)
+            borders[id]?.hide()
+        }
     }
 
     private func scheduleFlush() {
@@ -205,7 +227,8 @@ final class BorderManager {
             return
         }
         // Minimized windows land here too (they are still documents, just not visible), so the border hides.
-        guard window.isOrderedIn, window.isVisible, !window.isMinimized, visibleSpaces.contains(window.spaceID), !MissionControl.shared.active else {
+        guard window.isOrderedIn, window.isVisible, !window.isMinimized, visibleSpaces.contains(window.spaceID),
+              !MissionControl.shared.active, !inDock.values.contains(where: { $0.contains(window.id) }) else {
             tracker.remove(window.id)
             borders[window.id]?.hide()
             return
