@@ -272,6 +272,6 @@ final class BorderManager {
 
     // The current Space of every display, full-screen Spaces left out.
     private static func visibleSpaces(on displays: [Display]) -> Set<SpaceID> {
-        Set(displays.compactMap { $0.userSpaces.contains($0.currentSpaceID) ? $0.currentSpaceID : nil })
+        Set(displays.compactMap { $0.isDesktop($0.currentSpaceID) ? $0.currentSpaceID : nil })
     }
 }

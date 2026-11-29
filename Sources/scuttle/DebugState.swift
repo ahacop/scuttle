@@ -22,8 +22,8 @@ extension Coordinator {
             "enabled": enabled,
             "focused": focusedWindow?.rawValue ?? 0,
             "displays": displays.displays.map { d in
-                ["uuid": d.uuid.rawValue, "current-space": d.currentSpaceID.rawValue, "spaces": d.spaces.map(\.rawValue),
-                 "user-spaces": d.userSpaces.map(\.rawValue),
+                ["uuid": d.uuid.rawValue, "current-space": d.currentSpaceID.rawValue, "spaces": d.spaceIDs.map(\.rawValue),
+                 "user-spaces": d.desktops.map(\.rawValue),
                  "visible-area": debugFrame(d.visibleArea)] as [String: Any]
             },
             "workspaces": Dictionary(uniqueKeysWithValues: numbers.map { ("\($0.key)", $0.value.rawValue) }),

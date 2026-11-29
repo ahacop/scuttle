@@ -14,7 +14,7 @@ struct WorkspacePublicationTests {
         let plan = WorkspacePlan(count: 3, assignments: [:])
         lazy var model = DisplayModel(readSnapshot: { [unowned self] in snapshot })
         lazy var switcher = SpaceSwitcher(currentSpace: { [unowned self] _ in snapshot[0].currentSpaceID },
-                                         spaceIDs: { [unowned self] _ in snapshot[0].userSpaces },
+                                         spaceIDs: { [unowned self] _ in snapshot[0].desktops },
                                          swipe: { [unowned self] _, _, _ in swipeOK }, clock: { [unowned self] in now },
                                          pollAutomatically: false, batchMovement: false)
         lazy var hooks = WorkspaceHooks(model: model, numbers: numbers, switcher: switcher) { [unowned self] new, old, _ in
@@ -33,7 +33,7 @@ struct WorkspacePublicationTests {
 
         var planDisplays: [PlanDisplay] {
             snapshot.map { PlanDisplay(uuid: $0.uuid, monitor: Monitor(name: "Test", isMain: true, count: 1),
-                                       spaces: $0.userSpaces, current: $0.currentSpaceID) }
+                                       spaces: $0.desktops, current: $0.currentSpaceID) }
         }
 
         func arrange<T>(_ body: () throws -> T) rethrows -> T {
@@ -49,7 +49,7 @@ struct WorkspacePublicationTests {
 
         static func display(_ spaces: [SpaceID], current: SpaceID) -> Display {
             Display(uuid: "main", id: 0, frame: .zero, visibleArea: .zero, isMain: true,
-                    spaces: spaces, userSpaces: spaces, currentSpaceID: current)
+                    spaces: spaces.map(Space.desktop), currentSpaceID: current)
         }
     }
 

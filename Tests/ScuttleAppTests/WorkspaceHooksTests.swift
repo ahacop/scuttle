@@ -14,7 +14,7 @@ struct WorkspaceHooksTests {
         let numbers = WorkspaceNumbering()
         lazy var model = DisplayModel(readSnapshot: { [unowned self] in snapshot })
         lazy var switcher = SpaceSwitcher(currentSpace: { [unowned self] _ in snapshot[0].currentSpaceID },
-                                         spaceIDs: { [unowned self] _ in snapshot[0].userSpaces },
+                                         spaceIDs: { [unowned self] _ in snapshot[0].desktops },
                                          swipe: { _, _, _ in true }, clock: { [unowned self] in now },
                                          pollAutomatically: false, batchMovement: false)
         lazy var hooks = WorkspaceHooks(model: model, numbers: numbers, switcher: switcher) { [unowned self] new, old, i in
@@ -28,7 +28,7 @@ struct WorkspaceHooksTests {
             model.observe { [unowned self] model in
                 let displays = model.displays.map {
                     PlanDisplay(uuid: $0.uuid, monitor: Monitor(name: "Test", isMain: $0.isMain, count: model.displays.count),
-                                spaces: $0.userSpaces, current: $0.currentSpaceID)
+                                spaces: $0.desktops, current: $0.currentSpaceID)
                 }
                 numbers.renumber(WorkspacePlan(count: 3, assignments: [:]), on: displays)
             }
@@ -49,7 +49,7 @@ struct WorkspaceHooksTests {
 
         static func display(_ spaces: [SpaceID], current: SpaceID) -> Display {
             Display(uuid: "main", id: 0, frame: .zero, visibleArea: .zero, isMain: true,
-                    spaces: spaces, userSpaces: spaces, currentSpaceID: current)
+                    spaces: spaces.map(Space.desktop), currentSpaceID: current)
         }
     }
 

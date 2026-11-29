@@ -173,9 +173,9 @@ extension SwipeFocus.Context {
         },
         switchToNeighbor: { token, way in
             guard let display = AppState.shared.displays.display(token.display),
-                  let index = display.spaces.firstIndex(of: token.space),
+                  let index = display.spaceIDs.firstIndex(of: token.space),
                   display.spaces.indices.contains(index + way) else { return }
-            switchSpace(toSpaceID: display.spaces[index + way], on: display)
+            switchSpace(toSpaceID: display.spaces[index + way].id, on: display)
         }
     )
 }

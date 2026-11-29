@@ -49,7 +49,7 @@ func listWorkspaces(_ query: WorkspaceQuery) -> String {
     let occupied = Set(now.windows.compactMap(\.space))
     var rows: [[String: String]] = []
     for (n, sid) in now.numbers.sorted(by: { $0.key < $1.key }) {
-        guard let i = now.displays.firstIndex(where: { $0.userSpaces.contains(sid) }), now.matches(query.monitors, i) else { continue }
+        guard let i = now.displays.firstIndex(where: { $0.isDesktop(sid) }), now.matches(query.monitors, i) else { continue }
         let visible = sid == now.displays[i].currentSpaceID
         if let only = query.visible, only != visible { continue }
         if let empty = query.empty, empty == occupied.contains(sid) { continue }
@@ -68,7 +68,7 @@ func listWindows(_ query: WindowQuery) throws(Refusal) -> String {
     let titles = query.format.uses("window-title")
     var rows: [(display: Int, workspace: Int, id: WindowID, values: [String: String])] = []
     for (window, sid) in now.windows {
-        guard let sid, let i = now.displays.firstIndex(where: { $0.spaces.contains(sid) }) else { continue }
+        guard let sid, let i = now.displays.firstIndex(where: { $0.has(sid) }) else { continue }
         let display = now.displays[i], n = now.numbers.first { $0.value == sid }?.key
         if query.focused { guard window.id == focused else { continue } } else if !now.matches(query.monitors, i) { continue }
         guard query.workspaces.isEmpty || query.workspaces.contains(where: { spec in
@@ -81,7 +81,7 @@ func listWindows(_ query: WindowQuery) throws(Refusal) -> String {
         let app = NSRunningApplication(processIdentifier: window.pid)
         if let bundleID = query.appBundleID, app?.bundleIdentifier != bundleID { continue }
         // Nothing is tiled on a native full-screen Space.
-        let layout: WindowLayout = !display.userSpaces.contains(sid) ? .fullscreen : coordinator?.shownLayout(of: window.id) ?? .floating
+        let layout: WindowLayout = !display.isDesktop(sid) ? .fullscreen : coordinator?.shownLayout(of: window.id) ?? .floating
         let title = titles ? coordinator?.applier.title(pid: window.pid, id: window.id) : nil
         var values = now.monitorValues(i).merging(n.map { now.workspaceValues($0, space: sid, on: display) } ?? [:]) { a, _ in a }
         values.merge([

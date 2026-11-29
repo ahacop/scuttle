@@ -231,7 +231,7 @@ final class Coordinator {
     private static func onlySwitchedSpaces(from before: [Display], to now: [Display]) -> Bool {
         before.count == now.count && zip(before, now).allSatisfy { a, b in
             a.uuid == b.uuid && a.id == b.id && a.frame == b.frame && a.isMain == b.isMain
-                && a.spaces == b.spaces && a.userSpaces == b.userSpaces
+                && a.spaces == b.spaces
         }
     }
 
@@ -512,7 +512,7 @@ final class Coordinator {
     /// The workspace of a user Space, numbered or not, created on first use. Nil for full-screen Spaces.
     private func key(of window: Window) -> SpaceID? {
         guard let key = window.spaceID, let display = displays.display(containingSpace: key),
-              display.userSpaces.contains(key) else { return nil }
+              display.isDesktop(key) else { return nil }
         let layout = layout(for: key)
         guard layout.tiling else { return nil }
         if workspaces[key] == nil {

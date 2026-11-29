@@ -45,6 +45,18 @@ final class EventHub {
     }
 }
 
+/// One Space of a display: a desktop, which a workspace can be, or one macOS made for a window in native full
+/// screen, where nothing is tiled.
+struct Space: Equatable {
+    enum Kind: Equatable { case desktop, fullscreen }
+
+    let id: SpaceID
+    let kind: Kind
+
+    static func desktop(_ id: SpaceID) -> Space { Space(id: id, kind: .desktop) }
+    static func fullscreen(_ id: SpaceID) -> Space { Space(id: id, kind: .fullscreen) }
+}
+
 /// One display as the model last read it.
 struct Display: Equatable {
     let uuid: DisplayID
@@ -55,12 +67,20 @@ struct Display: Equatable {
     /// showing, hiding or moving is a change and the workspaces are fitted again.
     let visibleArea: CGRect
     let isMain: Bool
-    /// Every Space in Mission Control order, full-screen ones included. Swipes step over all of them.
-    let spaces: [SpaceID]
-    /// User Spaces only, in Mission Control order; full-screen Spaces are left out. Which workspace each is,
-    /// if any, is `WorkspaceNumbers`'s business.
-    let userSpaces: [SpaceID]
+    /// Every Space in Mission Control order, full-screen ones included, each with its kind.
+    let spaces: [Space]
     let currentSpaceID: SpaceID
+
+    /// Every Space's id, in Mission Control order. Swipes step over all of them.
+    var spaceIDs: [SpaceID] { spaces.map(\.id) }
+    /// The desktops only, in Mission Control order. Which workspace each is, if any, is `WorkspaceNumbers`'s
+    /// business.
+    var desktops: [SpaceID] { spaces.filter { $0.kind == .desktop }.map(\.id) }
+
+    /// What kind of Space of this display `space` is, nil if it is not one of them.
+    func kind(of space: SpaceID?) -> Space.Kind? { spaces.first { $0.id == space }?.kind }
+    func has(_ space: SpaceID?) -> Bool { kind(of: space) != nil }
+    func isDesktop(_ space: SpaceID?) -> Bool { kind(of: space) == .desktop }
 }
 
 // Displays, their Spaces, the current and previous Space per display, and which display has focus.
@@ -178,14 +198,13 @@ final class DisplayModel {
     }
 
     func display(containingSpace spaceID: SpaceID?) -> Display? {
-        spaceID.flatMap { space in displays.first { $0.spaces.contains(space) } }
+        displays.first { $0.has(spaceID) }
     }
 
     /// Whether the Space is one of macOS's full-screen Spaces rather than a desktop. False for a Space no display
     /// has, such as one made since the last refresh.
     func isFullscreenSpace(_ spaceID: SpaceID?) -> Bool {
-        guard let spaceID else { return false }
-        return display(containingSpace: spaceID).map { !$0.userSpaces.contains(spaceID) } ?? false
+        displays.contains { $0.kind(of: spaceID) == .fullscreen }
     }
 
     /// The Space the display was on before its current one.
@@ -200,8 +219,7 @@ final class DisplayModel {
             let frame = CGDisplayBounds(d.displayID)
             return Display(uuid: DisplayID(d.uuid), id: d.displayID, frame: frame, visibleArea: visibleArea(of: d.displayID, frame: frame),
                            isMain: CGDisplayIsMain(d.displayID) != 0,
-                           spaces: d.spaces.map { SpaceID($0.spaceID) },
-                           userSpaces: d.spaces.filter(\.isUser).map { SpaceID($0.spaceID) },
+                           spaces: d.spaces.map { Space(id: SpaceID($0.spaceID), kind: $0.isUser ? .desktop : .fullscreen) },
                            currentSpaceID: SpaceID(d.currentSpaceID))
         }
     }

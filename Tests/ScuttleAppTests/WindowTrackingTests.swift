@@ -30,7 +30,7 @@ struct WindowTrackingTests {
     private func fixture(space: SpaceID = 10, blockNativeFullscreen: Bool? = nil) -> (Coordinator, Window) {
         let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
         let display = Display(uuid: "test", id: 0, frame: bounds, visibleArea: bounds,
-                              isMain: true, spaces: [10, 20, 30], userSpaces: [10, 20], currentSpaceID: 10)
+                              isMain: true, spaces: [.desktop(10), .desktop(20), .fullscreen(30)], currentSpaceID: 10)
         let displays = DisplayModel(readSnapshot: { [display] })
         displays.reconcile()
         var config = Config()

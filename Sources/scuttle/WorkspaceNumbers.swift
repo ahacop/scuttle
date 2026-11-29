@@ -26,7 +26,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
     func number(of space: SpaceID?) -> WorkspaceNumber? { binding.first { $0.value == space }?.key }
     /// The workspaces on a display, in number order.
-    func workspaces(on display: Display) -> [WorkspaceNumber] { binding.filter { display.userSpaces.contains($0.value) }.keys.sorted() }
+    func workspaces(on display: Display) -> [WorkspaceNumber] { binding.filter { display.isDesktop($0.value) }.keys.sorted() }
     /// The display's current workspace, nil on a Space that is none (full-screen, or a display without any).
     func current(on display: Display) -> WorkspaceNumber? { number(of: display.currentSpaceID) }
     /// "3", or "" off the numbered workspaces, as hooks and logs print it.
@@ -204,7 +204,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// The displays as the model last read them.
     private func planDisplays(_ model: DisplayModel) -> [PlanDisplay] {
         model.displays.map {
-            PlanDisplay(uuid: $0.uuid, monitor: model.monitor($0), spaces: $0.userSpaces, current: $0.currentSpaceID)
+            PlanDisplay(uuid: $0.uuid, monitor: model.monitor($0), spaces: $0.desktops, current: $0.currentSpaceID)
         }
     }
 
@@ -236,7 +236,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         for (id, n) in homes {
             // A window on a full-screen Space, or gone, stays put.
             guard let space = windowSpace(id), let target = binding[n], space != target,
-                  model.display(containingSpace: space)?.userSpaces.contains(space) == true else { continue }
+                  model.display(containingSpace: space)?.isDesktop(space) == true else { continue }
             targets[id] = target
         }
         guard !targets.isEmpty else { return }

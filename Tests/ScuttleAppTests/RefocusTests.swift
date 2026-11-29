@@ -9,7 +9,7 @@ struct RefocusTargetTests {
         let frames = [CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 1000, y: 0, width: 1000, height: 800)]
         let displays = frames.enumerated().map { index, frame in
             Display(uuid: "\(index)", id: 0, frame: frame, visibleArea: frame, isMain: index == 0,
-                    spaces: [SpaceID(UInt64(index + 1))], userSpaces: [SpaceID(UInt64(index + 1))], currentSpaceID: SpaceID(UInt64(index + 1)))
+                    spaces: [.desktop(SpaceID(UInt64(index + 1)))], currentSpaceID: SpaceID(UInt64(index + 1)))
         }
         let model = DisplayModel(readSnapshot: { displays })
         model.reconcile()

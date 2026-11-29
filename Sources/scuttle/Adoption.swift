@@ -22,7 +22,7 @@ extension Coordinator {
               let display = displays.display(target),
               let space = window.spaceID,
               let current = displays.display(containingSpace: space), current.uuid != display.uuid,
-              current.userSpaces.contains(space), display.userSpaces.contains(display.currentSpaceID)
+              current.isDesktop(space), display.isDesktop(display.currentSpaceID)
         else { return false }
         tracked[window.id]?.stage = .adopting(floating: floating)
         // Out of the event handler: the move waits for the window to arrive, and its events re-enter `track`.
