@@ -16,10 +16,10 @@ config stays in use and the error is shown in the menu.
 - Every key is optional. A key left out has its default value. Without
   `[bindings]` there are no key bindings, and without `[[rules]]` there are no
   rules.
-- Unknown keys are errors. If the config has an error, the previous config
+- Unknown keys are errors, and so is a command scuttle does not know in a
+  binding, a rule or a hook. If the config has an error, the previous config
   stays in use and the error is shown in the menu.
-- Use `scuttle doctor [--config <path>]` to check the config, including
-  commands and key names.
+- Use `scuttle doctor [--config <path>]` to check the config.
 - With the [JSON Schema](schemas/scuttle.json), completion is available in
   editors that support Taplo's `#:schema` line, such as Zed, or VS Code with
   Even Better TOML.

@@ -275,7 +275,7 @@ struct ConfigTests {
     @Test func `Unknown key in table fails`() {
         assertError("[gaps]\ninner = 8\n\n[borders]\nwidht = 4\n", path: "borders.widht", line: 5, contains: "unknown key")
         assertError("[gaps]\nouter = { top = 8, tpo = 8 }\n", path: "gaps.outer.tpo", line: 2, contains: "unknown key")
-        assertError("[[rules]]\napp-idd = 'x'\nrun = 'y'\n", path: "rules[0].app-idd", line: 2, contains: "unknown key")
+        assertError("[[rules]]\napp-idd = 'x'\nrun = 'fullscreen'\n", path: "rules[0].app-idd", line: 2, contains: "unknown key")
         assertError("[switching]\nfollow-app-activation = true\n", path: "switching", line: 1, contains: "unknown key")
         assertError("[layout]\ndefault = 'tiles'\n", path: "layout", line: 1, contains: "unknown key")
         assertError("[borders]\nonly-apps = []\n", path: "borders.only-apps", line: 2, contains: "unknown key")
@@ -406,13 +406,13 @@ struct ConfigTests {
         assertError("[bindings]\nalt-a = 3\n", path: "bindings.alt-a", line: 2, contains: "command string")
         assertError("[bindings]\nalt-a = ['x', 3]\n", path: "bindings.alt-a", line: 2, contains: "command string")
         assertError("[bindings]\nalt-a = { exclude-apps = ['com.example.App'] }\n", path: "bindings.alt-a.command", line: 2, contains: "missing, a binding table needs 'command'")
-        assertError("[bindings]\nalt-a = { command = 'x', ignored = true }\n", path: "bindings.alt-a.ignored", line: 2, contains: "unknown key")
-        assertError("[bindings]\nalt-a = { command = 'x', exclude-apps = 'com.example.App' }\n", path: "bindings.alt-a.exclude-apps", line: 2, contains: "list of strings")
+        assertError("[bindings]\nalt-a = { command = 'fullscreen', ignored = true }\n", path: "bindings.alt-a.ignored", line: 2, contains: "unknown key")
+        assertError("[bindings]\nalt-a = { command = 'fullscreen', exclude-apps = 'com.example.App' }\n", path: "bindings.alt-a.exclude-apps", line: 2, contains: "list of strings")
         assertError("[bindings]\nalt-a = { command = '' }\n", path: "bindings.alt-a.command", line: 2, contains: "can't be empty")
-        assertError("[bindings]\nalt-super-a = 'x'\n", path: "bindings.alt-super-a", line: 2, contains: "'alt-super-a'")
-        assertError("[bindings]\nalt-shift-a = 'x'\nshift-alt-a = 'y'\n", path: "bindings.shift-alt-a", line: 3, contains: "bound twice")
-        assertError("[bindings]\nhyper-a = 'x'\nctrl-alt-cmd-shift-a = 'y'\n", path: "bindings.ctrl-alt-cmd-shift-a", line: 3, contains: "bound twice")
-        assertError("[bindings.binding]\nalt-a = 'x'\n", path: "bindings.binding", line: 1, contains: "'binding'")
+        assertError("[bindings]\nalt-super-a = 'fullscreen'\n", path: "bindings.alt-super-a", line: 2, contains: "'alt-super-a'")
+        assertError("[bindings]\nalt-shift-a = 'fullscreen'\nshift-alt-a = 'fullscreen'\n", path: "bindings.shift-alt-a", line: 3, contains: "bound twice")
+        assertError("[bindings]\nhyper-a = 'fullscreen'\nctrl-alt-cmd-shift-a = 'fullscreen'\n", path: "bindings.ctrl-alt-cmd-shift-a", line: 3, contains: "bound twice")
+        assertError("[bindings.binding]\nalt-a = 'fullscreen'\n", path: "bindings.binding", line: 1, contains: "'binding'")
     }
 
     @Test func `Window rule round-trips`() throws {
@@ -471,10 +471,10 @@ struct ConfigTests {
 
     @Test func `Bad window rules fail`() {
         assertError("[[rules]]\napp-id = 'x'\n", path: "rules[0].run", line: 1, contains: "every rule needs 'run'")
-        assertError("[[rules]]\ntitle = '('\nrun = 'x'\n", path: "rules[0].title", line: 2, contains: "not a valid regex")
-        assertError("[[rules]]\napp-id-regex = '['\nrun = 'x'\n", path: "rules[0].app-id-regex", line: 2, contains: "not a valid regex")
-        assertError("[[rules]]\nkind = 'popup'\nrun = 'x'\n", path: "rules[0].kind", line: 2, contains: "'normal', 'dialog', 'sheet', 'panel'")
-        assertError("[[rules]]\nif.app-id = 'x'\nrun = 'y'\n", path: "rules[0].if", line: 2, contains: "unknown key")
+        assertError("[[rules]]\ntitle = '('\nrun = 'fullscreen'\n", path: "rules[0].title", line: 2, contains: "not a valid regex")
+        assertError("[[rules]]\napp-id-regex = '['\nrun = 'fullscreen'\n", path: "rules[0].app-id-regex", line: 2, contains: "not a valid regex")
+        assertError("[[rules]]\nkind = 'popup'\nrun = 'fullscreen'\n", path: "rules[0].kind", line: 2, contains: "'normal', 'dialog', 'sheet', 'panel'")
+        assertError("[[rules]]\nif.app-id = 'x'\nrun = 'fullscreen'\n", path: "rules[0].if", line: 2, contains: "unknown key")
     }
 
     @Test func hooks() throws {

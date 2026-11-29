@@ -1,4 +1,5 @@
 import Foundation
+import ScuttleCommands
 import TOMLDecoder
 
 /// A TOML table read strictly: every key read is remembered and `done()` rejects the rest, so a
@@ -95,9 +96,9 @@ final class Table {
         }
     }
 
-    /// A command string or a list of them, none blank. Commands stay strings here; the dispatcher owns
-    /// the vocabulary. An empty list is an error unless `allowEmpty`, as it is for hooks.
-    func commands(_ key: String, allowEmpty: Bool = false) throws -> [String]? {
+    /// A command string or a list of them, each parsed: one that is blank or not in the vocabulary is an error
+    /// naming the key. An empty list is an error unless `allowEmpty`, as it is for hooks.
+    func commands(_ key: String, allowEmpty: Bool = false) throws -> [ParsedCommand]? {
         guard let actualKey = use(key) else { return nil }
         guard let commands = stringArray(actualKey) ?? (try? string(actualKey)).map({ [$0] }) else {
             throw ConfigError(path: path(key), "expected a command string or a list of them")
@@ -105,7 +106,13 @@ final class Table {
         if (commands.isEmpty && !allowEmpty) || commands.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
             throw ConfigError(path: path(key), "commands can't be empty")
         }
-        return commands
+        return try commands.map { text in
+            do {
+                return try ParsedCommand(text)
+            } catch let error as CommandError {
+                throw ConfigError(path: path(key), error.description)
+            }
+        }
     }
 
     /// Whether the value at `key` is a table.

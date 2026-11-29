@@ -105,13 +105,13 @@ struct ParseTests {
         #expect(try parse("  workspace   2 \n") == .workspace(.number(2)))
     }
 
-    private static let defaultBindings = Config.default.bindings.bindings.values.flatMap(\.commands)
+    private static let defaultBindings = Config.default.bindings.bindings.values.flatMap(\.commands).map(\.text)
 
     @Test func `Default config has bindings`() {
         #expect(!Self.defaultBindings.isEmpty)
     }
 
-    @Test(arguments: defaultBindings + Config.default.rules.flatMap(\.run))
+    @Test(arguments: defaultBindings + Config.default.rules.flatMap(\.run).map(\.text))
     func `Every default binding parses`(command: String) {
         #expect(throws: Never.self) { try parse(command) }
     }

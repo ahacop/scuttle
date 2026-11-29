@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import ScuttleCommands
 import ScuttleConfig
 import Foundation
 
@@ -7,14 +8,14 @@ import Foundation
 /// handed to `onCommands`, except in apps excluded by that binding; anything else passes through
 /// untouched.
 final class HotkeyEngine {
-    private let onCommands: ([String]) -> Void
+    private let onCommands: ([ParsedCommand]) -> Void
     private var bindings: [KeyPress: KeyBinding] = [:]
     private var sides = ModifierSides()
     var enabled = true
     private var tap: CFMachPort?
 
     /// `onCommands` is called on the main queue with the binding's commands, in order.
-    init(onCommands: @escaping ([String]) -> Void) {
+    init(onCommands: @escaping ([ParsedCommand]) -> Void) {
         self.onCommands = onCommands
     }
 
@@ -40,7 +41,7 @@ final class HotkeyEngine {
     }
 
     /// The commands bound to this event, if scuttle should take it.
-    fileprivate func commands(for event: CGEvent) -> [String]? {
+    fileprivate func commands(for event: CGEvent) -> [ParsedCommand]? {
         guard enabled, let press = KeyPress(event, sides: sides) else { return nil }
         guard let binding = bindings[press],
               binding.applies(to: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else { return nil }

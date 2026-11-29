@@ -37,7 +37,7 @@ let package = Package(
         // The command vocabulary shared by bindings, CLI and menu: parsing and reference. Unit tested.
         .target(
             name: "ScuttleCommands",
-            dependencies: ["ScuttleLayout", "ScuttleConfig"],
+            dependencies: ["ScuttleLayout"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
@@ -45,10 +45,11 @@ let package = Package(
             dependencies: ["ScuttleCommands", "ScuttleConfig", .product(name: "TOMLDecoder", package: "TOMLDecoder")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        // Config types and TOML loading. No AppKit; Carbon.HIToolbox for the key codes only. Unit tested.
+        // Config types and TOML loading, with every command in it parsed. No AppKit; Carbon.HIToolbox for the key
+        // codes only. Unit tested.
         .target(
             name: "ScuttleConfig",
-            dependencies: ["ScuttleIDs", .product(name: "TOMLDecoder", package: "TOMLDecoder")],
+            dependencies: ["ScuttleIDs", "ScuttleCommands", .product(name: "TOMLDecoder", package: "TOMLDecoder")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(

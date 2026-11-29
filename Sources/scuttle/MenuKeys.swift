@@ -38,28 +38,25 @@ extension KeyCombo {
 /// The key bindings, looked up by the command they run. Lookups mark bindings as shown, so
 /// the ones no menu item claimed can be listed on their own.
 struct MenuBindings {
-    private var bindings: [(combo: KeyCombo, commands: [String], parsed: Command?)]
+    private var bindings: [(combo: KeyCombo, commands: [ParsedCommand])]
     private var shown: Set<KeyCombo> = []
 
     init(_ config: Bindings?) {
         bindings = (config?.bindings ?? [:])
-            .map { combo, binding in
-                let commands = binding.commands
-                return (combo, commands, commands.count == 1 ? try? Command.parse(commands[0]) : nil)
-            }
+            .map { combo, binding in (combo, binding.commands) }
             .sorted { $0.combo.description < $1.combo.description }
     }
 
     /// The binding that runs exactly this command and nothing else.
     mutating func combo(for command: String) -> KeyCombo? {
         guard let parsed = try? Command.parse(command),
-              let binding = bindings.first(where: { $0.parsed == parsed }) else { return nil }
+              let binding = bindings.first(where: { $0.commands.map(\.command) == [parsed] }) else { return nil }
         shown.insert(binding.combo)
         return binding.combo
     }
 
     /// Bindings no lookup has returned, with their commands.
     var unshown: [(combo: KeyCombo, commands: [String])] {
-        bindings.filter { !shown.contains($0.combo) }.map { ($0.combo, $0.commands) }
+        bindings.filter { !shown.contains($0.combo) }.map { ($0.combo, $0.commands.map(\.text)) }
     }
 }

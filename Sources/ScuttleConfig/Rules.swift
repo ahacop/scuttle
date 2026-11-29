@@ -1,15 +1,46 @@
 import Foundation
+import ScuttleCommands
+
+/// A regex from the config, compiled once when the config loads: a rule is matched against every window, and
+/// border rules again whenever a border is drawn. Searched case-insensitively, anywhere in the text.
+public struct Pattern: Equatable, @unchecked Sendable, CustomStringConvertible, ExpressibleByStringLiteral {
+    /// The regex as written.
+    public let source: String
+    private let regex: NSRegularExpression
+
+    /// Nil for text that is not a regex.
+    public init?(_ source: String) {
+        guard let regex = try? NSRegularExpression(pattern: source, options: .caseInsensitive) else { return nil }
+        self.source = source
+        self.regex = regex
+    }
+
+    /// For patterns written in the source, which are known to compile. One that does not stops here.
+    public init(stringLiteral source: String) {
+        guard let pattern = Pattern(source) else { preconditionFailure("'\(source)' is not a valid regex") }
+        self = pattern
+    }
+
+    /// Whether the pattern is found in `text`. Never in no text at all.
+    public func matches(_ text: String?) -> Bool {
+        guard let text else { return false }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    public static func == (a: Pattern, b: Pattern) -> Bool { a.source == b.source }
+    public var description: String { source }
+}
 
 /// Conditions shared by placement and decoration rules. Every supplied selector must match.
 /// Regexes are case-insensitive searches; app-id is exact. Missing identifiers never match a
 /// positive selector and never trigger an exclusion.
 public struct WindowMatcher: Equatable {
     public var appId: String?
-    public var appIdRegex: String?
-    public var appName: String?
-    public var title: String?
-    public var windowIdentifier: String?
-    public var excludeWindowIdentifier: String?
+    public var appIdRegex: Pattern?
+    public var appName: Pattern?
+    public var title: Pattern?
+    public var windowIdentifier: Pattern?
+    public var excludeWindowIdentifier: Pattern?
     public var kind: WindowKind?
 
     public init() {}
@@ -25,23 +56,19 @@ public struct WindowMatcher: Equatable {
     }
 
     public func matches(appId: String?, appName: String?, title: String, kind: WindowKind?, windowIdentifier: String? = nil) -> Bool {
-        func search(_ pattern: String?, _ text: String?) -> Bool {
-            guard let pattern else { return true }
-            return text?.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-        }
+        /// A selector left out matches anything.
+        func search(_ pattern: Pattern?, _ text: String?) -> Bool { pattern?.matches(text) ?? true }
         return (self.appId == nil || self.appId == appId) && (self.kind == nil || self.kind == kind)
             && search(appIdRegex, appId) && search(self.appName, appName) && search(self.title, title)
             && search(self.windowIdentifier, windowIdentifier)
-            && (excludeWindowIdentifier.map { pattern in
-                windowIdentifier?.range(of: pattern, options: [.regularExpression, .caseInsensitive]) == nil
-            } ?? true)
+            && excludeWindowIdentifier?.matches(windowIdentifier) != true
     }
 }
 
 /// One-shot commands for a newly classified window.
 public struct WindowRule: Equatable {
     public var match = WindowMatcher()
-    public var run: [String] = []
+    public var run: [ParsedCommand] = []
 
     public init() {}
 
@@ -68,10 +95,10 @@ public struct BorderRule: Equatable {
     }
 }
 
-private func regex(_ t: Table, _ key: String) throws -> String? {
-    guard let pattern = try t.string(key) else { return nil }
-    if (try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)) == nil {
-        throw ConfigError(path: t.path(key), "'\(pattern)' is not a valid regex")
+private func regex(_ t: Table, _ key: String) throws -> Pattern? {
+    guard let source = try t.string(key) else { return nil }
+    guard let pattern = Pattern(source) else {
+        throw ConfigError(path: t.path(key), "'\(source)' is not a valid regex")
     }
     return pattern
 }
@@ -82,11 +109,11 @@ public enum WindowKind: String, CaseIterable {
 
 /// What a key combo does: the commands it runs, in order, in every app but the excluded ones.
 public struct KeyBinding: Equatable {
-    public var commands: [String]
+    public var commands: [ParsedCommand]
     /// Bundle IDs whose windows get the key instead: in them scuttle leaves the combo alone.
     public var excludeApps: [String] = []
 
-    public init(_ commands: [String], excludeApps: [String] = []) {
+    public init(_ commands: [ParsedCommand], excludeApps: [String] = []) {
         self.commands = commands
         self.excludeApps = excludeApps
     }

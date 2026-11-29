@@ -10,7 +10,7 @@ final class AppState {
     /// Accessibility is granted.
     let hotkeys = HotkeyEngine { commands in
         for command in commands {
-            let reply = Dispatcher.run(command)
+            let reply = Dispatcher.run(command.command)
             if !reply.ok { fputs("\(command): \(reply.text)\n", stderr) }
         }
     }

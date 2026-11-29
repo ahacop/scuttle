@@ -1,4 +1,5 @@
 import Foundation
+import ScuttleCommands
 import ScuttleIDs
 
 // The config's `[hooks]`: `workspace-changing` when scuttle starts or retargets a switch, `workspace-changed`
@@ -45,7 +46,7 @@ final class Hooks {
     }
 
     /// Runs workspace hooks with the numbers `exec-and-forget` passes on; `display` is 0-based.
-    private func runWorkspaceHooks(_ commands: [String], workspace: String, previous: String, display: Int) {
+    private func runWorkspaceHooks(_ commands: [ParsedCommand], workspace: String, previous: String, display: Int) {
         run(commands, env: ["SCUTTLE_WORKSPACE": workspace, "SCUTTLE_PREV_WORKSPACE": previous, "SCUTTLE_DISPLAY": "\(display + 1)"])
     }
 
@@ -61,10 +62,10 @@ final class Hooks {
     }
 }
 
-/// Runs scuttle command strings through the dispatcher, logging failures. `env` reaches `exec-and-forget`.
-private func run(_ commands: [String], env: [String: String] = [:]) {
+/// Runs a hook's commands through the dispatcher, logging failures. `env` reaches `exec-and-forget`.
+private func run(_ commands: [ParsedCommand], env: [String: String] = [:]) {
     for command in commands {
-        let reply = Dispatcher.run(command, env: env)
+        let reply = Dispatcher.run(command.command, env: env)
         if !reply.ok { fputs("hook \(command): \(reply.text)\n", stderr) }
     }
 }

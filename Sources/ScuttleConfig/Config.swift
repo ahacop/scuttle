@@ -1,4 +1,5 @@
 import Foundation
+import ScuttleCommands
 import TOMLDecoder
 
 // Config types and TOML loading. No AppKit here; Carbon.HIToolbox for the key codes only.
@@ -279,8 +280,7 @@ public struct Scrolling: Equatable {
     public init() {}
 
     init(_ t: Table) throws {
-        columnWidth = try t.double("column-width") ?? columnWidth
-        guard (0.1...1).contains(columnWidth) else { throw ConfigError(path: t.path("column-width"), "must be 0.1 to 1") }
+        columnWidth = try t.windowWidth("column-width") ?? columnWidth
         if let presets: [Double] = try t.doubles("preset-column-widths") {
             guard !presets.isEmpty else { throw ConfigError(path: t.path("preset-column-widths"), "needs at least one width") }
             guard presets.allSatisfy({ (0.1...1).contains($0) }) else {
@@ -476,18 +476,18 @@ public struct ModifierSides: Equatable {
     }
 }
 
-/// `[hooks]`: scuttle commands run on events. Each is a command string or a list, empty by default.
+/// `[hooks]`: scuttle commands run on events. Each is a command or a list of them, empty by default.
 public struct Hooks: Equatable {
     /// Once, after scuttle has first read the windows and displays.
-    public var startup: [String] = []
+    public var startup: [ParsedCommand] = []
     /// When scuttle starts switching a display to a workspace, or a switch in flight gets a new target.
-    public var workspaceChanging: [String] = []
+    public var workspaceChanging: [ParsedCommand] = []
     /// When a display's current workspace changes, by scuttle or natively, and when a scuttle switch gives up.
-    public var workspaceChanged: [String] = []
+    public var workspaceChanged: [ParsedCommand] = []
     /// When the focused window changes.
-    public var focusChanged: [String] = []
+    public var focusChanged: [ParsedCommand] = []
     /// When a display connects or disconnects.
-    public var displayChanged: [String] = []
+    public var displayChanged: [ParsedCommand] = []
 
     public init() {}
 

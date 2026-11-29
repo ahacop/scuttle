@@ -139,9 +139,9 @@ private func buttonEnabled(_ element: AXUIElement, _ attribute: String) -> Bool 
 }
 
 extension Config {
-    /// The commands of every rule that matches, in order. Commands that do not parse are skipped.
+    /// The commands of every rule that matches, in order.
     func commands(for window: Window, kind: WindowKind, title: String, identifier: String?) -> [Command] {
         rules.filter { $0.match.matches(appId: window.bundleID, appName: window.appName, title: title, kind: kind, windowIdentifier: identifier) }
-            .flatMap { $0.run.compactMap { try? Command.parse($0) } }
+            .flatMap { $0.run.map(\.command) }
     }
 }
