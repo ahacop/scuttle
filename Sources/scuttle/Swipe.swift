@@ -149,14 +149,14 @@ extension SwipeFocus.Context {
             guard AppState.shared.enabled, !MissionControl.shared.active,
                   let display = AppState.shared.displays.displays.first(where: { $0.frame.contains(point) }),
                   SpaceSwitcher.shared.target(on: display.uuid) == nil,
-                  scuttle_current_space_id(display.uuid as CFString) == display.currentSpaceID,
+                  shownSpace(onDisplay: display.uuid) == display.currentSpaceID,
                   let workspace = AppState.shared.coordinator?.workspace(on: display),
                   [-1, 1].contains(where: { workspace.swipeTarget(swipeDirection($0)) != nil }) else { return nil }
             return .init(display: display.uuid, space: display.currentSpaceID)
         },
         snapshot: { token in
             guard AppState.shared.displays.displays.contains(where: { $0.uuid == token.display }) else { return nil }
-            return .init(display: token.display, space: scuttle_current_space_id(token.display as CFString),
+            return .init(display: token.display, space: shownSpace(onDisplay: token.display),
                          switching: SpaceSwitcher.shared.target(on: token.display) != nil,
                          enabled: AppState.shared.enabled, missionControl: MissionControl.shared.active)
         },
@@ -236,12 +236,12 @@ private func swipeCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGE
 struct SwipeSession {
     struct Token: Equatable {
         let generation: UInt64
-        let display: String
-        let space: UInt64
+        let display: DisplayID
+        let space: SpaceID
     }
     struct Snapshot {
-        let display: String
-        let space: UInt64
+        let display: DisplayID
+        let space: SpaceID
         var switching = false
         var enabled = true
         var missionControl = false
@@ -250,7 +250,7 @@ struct SwipeSession {
     private(set) var token: Token?
 
     mutating func cancel() { generation &+= 1; token = nil }
-    mutating func begin(display: String, space: UInt64) {
+    mutating func begin(display: DisplayID, space: SpaceID) {
         cancel()
         token = Token(generation: generation, display: display, space: space)
     }

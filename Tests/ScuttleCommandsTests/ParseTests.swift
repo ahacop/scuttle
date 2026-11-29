@@ -40,7 +40,7 @@ struct ParseTests {
             let words = line.split(separator: " ", maxSplits: 1)
             for command in ["\(line) --window-id 4294967295",
                             "\(words[0]) --window-id 4294967295 \(words[1])"] {
-                #expect(try parse(command) == .targetWindow(UInt32.max, expected))
+                #expect(try parse(command) == .targetWindow(WindowID(UInt32.max), expected))
             }
             for value in ["", "0", "-1", "abc", "4294967296", "1 --window-id 2"] {
                 #expect(throws: CommandError.self) { try parse("\(line) --window-id \(value)") }

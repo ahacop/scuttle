@@ -1,0 +1,47 @@
+import CoreGraphics
+import ScuttleLayout
+import ScuttlePrivate
+
+// The window server's answers about windows and Spaces, in scuttle's own types. The private calls deal in bare
+// integers, with 0 for "none"; here that becomes nil, and nothing past this file sees a bare id.
+
+/// The Space a window is on, nil for a window on none: minimized, or gone.
+func windowSpace(_ id: WindowID) -> SpaceID? {
+    SpaceID(nonZero: scuttle_window_space_id(id.rawValue))
+}
+
+/// The windows on a Space.
+func spaceWindows(_ space: SpaceID, includingMinimized: Bool) -> [WindowID] {
+    scuttle_space_window_ids(space.rawValue, includingMinimized).compactMap { WindowID(nonZero: $0.uint32Value) }
+}
+
+/// The Space a display shows now, read afresh.
+func shownSpace(onDisplay uuid: DisplayID) -> SpaceID {
+    SpaceID(scuttle_current_space_id(uuid.rawValue as CFString))
+}
+
+/// Asks for windows to be moved to a Space. The move is asynchronous: true says only that it was asked.
+func moveWindows(_ ids: [WindowID], to space: SpaceID) -> Bool {
+    var ids = ids.map(\.rawValue)
+    return scuttle_move_windows_to_space(&ids, Int32(ids.count), space.rawValue)
+}
+
+/// What the window server knows of a window. `exists` is false for one that is gone.
+func windowInfo(_ id: WindowID) -> ScuttleWindowInfo {
+    scuttle_window_info(id.rawValue)
+}
+
+/// A window's frame alone, one round trip. Null for a window that is gone.
+func windowFrame(_ id: WindowID) -> CGRect {
+    scuttle_window_frame(id.rawValue)
+}
+
+/// Every window the window server lists.
+func allWindowIDs() -> [WindowID] {
+    scuttle_all_window_ids().compactMap { WindowID(nonZero: $0.uint32Value) }
+}
+
+/// The front app's frontmost document window on a current Space, nil if there is none.
+func frontDocumentWindow() -> WindowID? {
+    WindowID(nonZero: scuttle_border_focused_window())
+}

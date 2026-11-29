@@ -8,7 +8,7 @@ import ScuttlePrivate
 // in the display model's order, workspaces are numbered across displays.
 
 struct WindowInfo {
-    let id: UInt32
+    let id: WindowID
     let pid: pid_t
     let app: String
     /// Global coordinates, top-left origin.
@@ -23,30 +23,30 @@ struct WindowInfo {
 func windowList() -> [WindowInfo] {
     let info = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
     return info.compactMap { w in
+        guard let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)) else { return nil }
         let bounds = w[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
         let window = WindowInfo(
-            id: w[kCGWindowNumber as String] as? UInt32 ?? 0,
+            id: id,
             pid: w[kCGWindowOwnerPID as String] as? pid_t ?? 0,
             app: w[kCGWindowOwnerName as String] as? String ?? "",
             frame: CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0))
         guard w[kCGWindowLayer as String] as? Int == 0, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,
               window.app != "Dock", window.app != "WindowServer", window.pid != getpid(),
               window.frame.width > 40, window.frame.height > 40,
-              scuttle_window_info(window.id).isOrderedIn else { return nil }
+              windowInfo(window.id).isOrderedIn else { return nil }
         return window
     }
 }
 
 /// The window a command acts on: the coordinator's focused window (the front app's frontmost document window
 /// on a visible Space), falling back to the front app's AX key window, which can still be one on another Space.
-func focusedWindowID() -> WindowID {
-    if let id = AppState.shared.coordinator?.focusedWindow, id != 0 { return id }
-    return frontWindowID()
+func focusedWindowID() -> WindowID? {
+    AppState.shared.coordinator?.focusedWindow ?? frontWindowID()
 }
 
 func listWorkspaces(_ query: WorkspaceQuery) -> String {
     let now = QueryState()
-    let occupied = Set(now.windows.map(\.space))
+    let occupied = Set(now.windows.compactMap(\.space))
     var rows: [[String: String]] = []
     for (n, sid) in now.numbers.sorted(by: { $0.key < $1.key }) {
         guard let i = now.displays.firstIndex(where: { $0.userSpaces.contains(sid) }), now.matches(query.monitors, i) else { continue }
@@ -66,11 +66,11 @@ func listWindows(_ query: WindowQuery) -> Reply {
     let focused = query.focused ? focusedWindowID() : nil
     // Each title is an AX call, so only made when the format shows them.
     let titles = query.format.uses("window-title")
-    var rows: [(display: Int, workspace: Int, id: UInt32, values: [String: String])] = []
+    var rows: [(display: Int, workspace: Int, id: WindowID, values: [String: String])] = []
     for (window, sid) in now.windows {
-        guard let i = now.displays.firstIndex(where: { $0.spaces.contains(sid) }) else { continue }
+        guard let sid, let i = now.displays.firstIndex(where: { $0.spaces.contains(sid) }) else { continue }
         let display = now.displays[i], n = now.numbers.first { $0.value == sid }?.key
-        if let focused { guard window.id == focused else { continue } } else if !now.matches(query.monitors, i) { continue }
+        if query.focused { guard window.id == focused else { continue } } else if !now.matches(query.monitors, i) { continue }
         guard query.workspaces.isEmpty || query.workspaces.contains(where: { spec in
             switch spec {
             case .focused: display.uuid == now.focused?.uuid && sid == display.currentSpaceID
@@ -92,7 +92,7 @@ func listWindows(_ query: WindowQuery) -> Reply {
             "app-name": app?.localizedName ?? window.app, "app-bundle-id": app?.bundleIdentifier ?? "",
             "app-pid": "\(window.pid)",
         ]) { a, _ in a }
-        rows.append((i, n ?? Int.max, window.id, row(values, WindowQuery.variables)))
+        rows.append((i, n?.rawValue ?? Int.max, window.id, row(values, WindowQuery.variables)))
     }
     if query.focused, rows.isEmpty { return .error("no window is focused") }
     rows.sort { ($0.display, $0.workspace, $0.id) < ($1.display, $1.workspace, $1.id) }
@@ -119,9 +119,9 @@ private struct QueryState {
     let displays: [Display]
     let focused: Display?
     /// Workspace number to Space.
-    let numbers: [Int: UInt64]
-    /// Every listed window with the Space it is on, 0 for none.
-    let windows: [(window: WindowInfo, space: UInt64)]
+    let numbers: [WorkspaceNumber: SpaceID]
+    /// Every listed window with the Space it is on, if any.
+    let windows: [(window: WindowInfo, space: SpaceID?)]
 
     init() {
         let model = AppState.shared.displays
@@ -129,7 +129,7 @@ private struct QueryState {
         displays = model.displays
         focused = model.focusedDisplay()
         numbers = AppState.shared.numbers.binding
-        windows = windowList().map { ($0, scuttle_window_space_id($0.id)) }
+        windows = windowList().map { ($0, windowSpace($0.id)) }
     }
 
     func matches(_ monitors: [MonitorSpec], _ index: Int) -> Bool {
@@ -148,7 +148,7 @@ private struct QueryState {
     }
 
     /// Values for workspace `n`, on `space` of `display`.
-    func workspaceValues(_ n: Int, space: UInt64, on display: Display) -> [String: String] {
+    func workspaceValues(_ n: WorkspaceNumber, space: SpaceID, on display: Display) -> [String: String] {
         let visible = space == display.currentSpaceID
         return ["workspace": "\(n)", "workspace-is-visible": "\(visible)",
                 "workspace-is-focused": "\(visible && display.uuid == focused?.uuid)",

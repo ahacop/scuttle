@@ -29,7 +29,7 @@ final class FrameApplier {
             beforeBatch: { pid in Self.suppressEnhancedUI(pid) },
             // All zeros: the app has not told the window server its windows' limits yet.
             unsure: { id in
-                scuttle_window_size_limits([NSNumber(value: id)])[NSNumber(value: id)]?.allSatisfy { $0.doubleValue == 0 } ?? false
+                scuttle_window_size_limits([NSNumber(value: id.rawValue)])[NSNumber(value: id.rawValue)]?.allSatisfy { $0.doubleValue == 0 } ?? false
             },
             read: { [unowned self] job in withElement(pid: job.pid, id: job.id, frame) ?? nil },
             write: { [unowned self] job in
@@ -177,11 +177,11 @@ final class FrameApplier {
     /// Otherwise the layout is older than the focus, say right after Cmd-` or while a pass that started before
     /// a newer one finishes, and raising would take focus back. The next pass raises once the workspace has caught up.
     private static func raisingKeepsFocus(_ ids: [WindowID], front: WindowID?, pids: [WindowID: pid_t]) -> Bool {
-        let (focused, owner) = onMain { () -> (WindowID, pid_t) in
-            let focused = scuttle_border_focused_window()
-            return (focused, focused != 0 && focused != front ? scuttle_window_info(focused).pid : 0)
+        let (focused, owner) = onMain { () -> (WindowID?, pid_t) in
+            let focused = frontDocumentWindow()
+            return (focused, focused.flatMap { $0 != front ? windowInfo($0).pid : nil } ?? 0)
         }
-        guard focused != 0, focused != front else { return true }
+        guard focused != nil, focused != front else { return true }
         return !ids.contains { pids[$0] == owner }
     }
 
@@ -379,5 +379,5 @@ final class FrameApplier {
 /// On-screen windows, front to back.
 func onScreenOrder() -> [WindowID] {
     let info = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-    return info.compactMap { $0[kCGWindowNumber as String] as? WindowID }
+    return info.compactMap { ($0[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)) }
 }

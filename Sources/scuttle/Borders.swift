@@ -12,34 +12,34 @@ import ScuttlePrivate
 final class BorderManager {
     private var config: Borders
     private let model: WindowModel
-    private var borders: [UInt32: BorderWindow] = [:]
-    private var focusedID: UInt32 = 0
-    private var visibleSpaces: Set<UInt64> = []
+    private var borders: [WindowID: BorderWindow] = [:]
+    private var focusedID: WindowID?
+    private var visibleSpaces: Set<SpaceID> = []
     /// What the next flush does: check focus, place every border, or place the borders of these windows and move
     /// those of windows that only moved.
-    private var pending = (refocus: false, all: false, ids: Set<UInt32>(), moved: Set<UInt32>())
+    private var pending = (refocus: false, all: false, ids: Set<WindowID>(), moved: Set<WindowID>())
     private var flushScheduled = false
     /// Whether a delayed focus check is on its way: a burst of activations and reorders needs only one.
     private var refocusScheduled = false
     /// Windows whose borders are stretched and due to be drawn for their size. See `settle`.
-    private var settling: Set<UInt32> = []
+    private var settling: Set<WindowID> = []
     /// Windows the Dock is minimizing or restoring, by the Space it holds them on meanwhile. WindowServer calls a
     /// window minimized only once its animation ends, and visible as soon as the one back begins.
-    private var inDock: [UInt64: Set<UInt32>] = [:]
+    private var inDock: [SpaceID: Set<WindowID>] = [:]
     private let decorates: (Window, Borders) -> Bool
     /// Whether scuttle is animating the window: its border is then the tracker's, which keeps it on the window
     /// from its own thread, frame by frame.
-    private let isAnimating: (UInt32) -> Bool
+    private let isAnimating: (WindowID) -> Bool
     private let tracker = BorderTracker()
 
-    init(config: Borders, model: WindowModel, displays: [Display], isAnimating: @escaping (UInt32) -> Bool,
+    init(config: Borders, model: WindowModel, displays: [Display], isAnimating: @escaping (WindowID) -> Bool,
          decorates: @escaping (Window, Borders) -> Bool) {
         self.config = config
         self.model = model
         self.isAnimating = isAnimating
         self.decorates = decorates
         visibleSpaces = Self.visibleSpaces(on: displays)
-        focusedID = scuttle_border_focused_window()
+        focusedID = frontDocumentWindow()
         syncAll()
     }
 
@@ -66,13 +66,15 @@ final class BorderManager {
     }
 
     /// Whether a window id is one of the border windows scuttle draws.
-    func isBorder(_ id: UInt32) -> Bool { borders.values.contains { $0.owns(id) } }
+    func isBorder(_ id: WindowID) -> Bool { borders.values.contains { $0.owns(id) } }
 
     func handle(_ event: WindowEvent) {
         switch event.kind {
-        case .spaceCreated: dockTook(event.spaceID)
+        case .spaceCreated:
+            if let space = event.spaceID { dockTook(space) }
         // The flush this event asks for shows the border of a window that came back.
-        case .spaceDestroyed: inDock[event.spaceID] = nil
+        case .spaceDestroyed:
+            if let space = event.spaceID { inDock[space] = nil }
         default: break
         }
         switch event.kind {
@@ -123,9 +125,9 @@ final class BorderManager {
 
     /// A Space was created. If it is the Dock's for a minimize or restore, the borders of its windows hide now,
     /// not at the flush, and stay hidden until the Space goes: the window is no longer where the border is.
-    private func dockTook(_ space: UInt64) {
-        guard scuttle_space_type(space) == ScuttleSpaceType.minimize.rawValue else { return }
-        let ids = Set(scuttle_space_window_ids(space, true).map(\.uint32Value))
+    private func dockTook(_ space: SpaceID) {
+        guard scuttle_space_type(space.rawValue) == ScuttleSpaceType.minimize.rawValue else { return }
+        let ids = Set(spaceWindows(space, includingMinimized: true))
         guard !ids.isEmpty else { return }
         inDock[space] = ids
         for id in ids {
@@ -182,7 +184,7 @@ final class BorderManager {
     }
 
     /// Borders of windows that only moved follow them. One that needs more than a move is placed in full.
-    private func follow(_ ids: Set<UInt32>) {
+    private func follow(_ ids: Set<WindowID>) {
         for id in ids {
             guard let window = model.windows[id], !tracker.owns(id) else { continue }
             // A window that started animating is handed to the tracker by sync.
@@ -191,15 +193,15 @@ final class BorderManager {
     }
 
     /// A classification/decoration snapshot changed; coalesce with the window events of this turn.
-    func factsChanged(_ id: UInt32) {
+    func factsChanged(_ id: WindowID) {
         pending.ids.insert(id)
         scheduleFlush()
     }
 
     /// Windows that finished animating: their borders are placed once more at the final frame.
-    func arrived(_ ids: [UInt32]) { sync(ids) }
+    func arrived(_ ids: [WindowID]) { sync(ids) }
 
-    private func sync<S: Sequence<UInt32>>(_ ids: S) {
+    private func sync<S: Sequence<WindowID>>(_ ids: S) {
         for id in ids { if let window = model.windows[id] { sync(window) } }
     }
 
@@ -227,7 +229,7 @@ final class BorderManager {
             return
         }
         // Minimized windows land here too (they are still documents, just not visible), so the border hides.
-        guard window.isOrderedIn, window.isVisible, !window.isMinimized, visibleSpaces.contains(window.spaceID),
+        guard window.isOrderedIn, window.isVisible, !window.isMinimized, window.spaceID.map(visibleSpaces.contains) == true,
               !MissionControl.shared.active, !inDock.values.contains(where: { $0.contains(window.id) }) else {
             tracker.remove(window.id)
             borders[window.id]?.hide()
@@ -251,7 +253,7 @@ final class BorderManager {
 
     /// A border stretched for a size on its way is drawn for the size once it holds: asked again a moment later, when
     /// a size that is still changing stretches it again and comes back here. One check per window at a time.
-    private func settle(_ id: UInt32) {
+    private func settle(_ id: WindowID) {
         guard settling.insert(id).inserted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { [weak self] in
             guard let self else { return }
@@ -266,13 +268,13 @@ final class BorderManager {
         guard id != focusedID else { return }
         let old = focusedID
         focusedID = id
-        for id in [old, id] {
+        for id in [old, id].compactMap({ $0 }) {
             if let window = model.windows[id] { sync(window) }
         }
     }
 
     // The current Space of every display, full-screen Spaces left out.
-    private static func visibleSpaces(on displays: [Display]) -> Set<UInt64> {
+    private static func visibleSpaces(on displays: [Display]) -> Set<SpaceID> {
         Set(displays.compactMap { $0.userSpaces.contains($0.currentSpaceID) ? $0.currentSpaceID : nil })
     }
 }

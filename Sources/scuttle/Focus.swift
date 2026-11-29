@@ -1,11 +1,12 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ wid: UnsafeMutablePointer<CGWindowID>) -> AXError
 
-func windowPID(_ wid: UInt32) -> pid_t? {
-    let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid) as? [[String: Any]] ?? []
+func windowPID(_ wid: WindowID) -> pid_t? {
+    let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid.rawValue) as? [[String: Any]] ?? []
     return info.first?[kCGWindowOwnerPID as String] as? pid_t
 }
 
@@ -13,7 +14,7 @@ func windowPID(_ wid: UInt32) -> pid_t? {
 // unbounded, a hung app holds the main thread, and with it the key tap, for AX's 6 s default per call.
 // Electron apps like Obsidian can answer AXWindows with an empty list while still naming the window
 // as their main or focused one, so those are asked too.
-func axWindow(pid: pid_t, wid: UInt32, timeout: Float) -> AXUIElement? {
+func axWindow(pid: pid_t, wid: WindowID, timeout: Float) -> AXUIElement? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, timeout)
     var value: CFTypeRef?
@@ -33,37 +34,49 @@ private func axElement(_ element: AXUIElement, _ attribute: String) -> AXUIEleme
     return (value as! AXUIElement)
 }
 
-private func axWindowID(_ element: AXUIElement) -> UInt32 {
+private func axWindowID(_ element: AXUIElement) -> WindowID? {
     var wid: CGWindowID = 0
-    return _AXUIElementGetWindow(element, &wid) == .success ? wid : 0
+    return _AXUIElementGetWindow(element, &wid) == .success ? WindowID(nonZero: wid) : nil
 }
 
-/// The app's main window, wherever it is: the one activating the app brings forward. 0 if it has none.
-func mainWindowID(of pid: pid_t) -> UInt32 {
+/// The app's main window, wherever it is: the one activating the app brings forward. Nil if it has none.
+func mainWindowID(of pid: pid_t) -> WindowID? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.25)
-    return axElement(app, kAXMainWindowAttribute).map(axWindowID) ?? 0
+    return axElement(app, kAXMainWindowAttribute).flatMap(axWindowID)
 }
 
-/// The frontmost app's focused window, 0 if none. Asked on the main thread every half second, so bounded as
-/// `mainWindowID` is: a hung app must not stall the key tap.
-func frontWindowID() -> UInt32 {
-    keyboardWindowID() ?? 0
+/// The frontmost app's focused window, nil if none or unknown. Asked on the main thread every half second, so
+/// bounded as `mainWindowID` is: a hung app must not stall the key tap.
+func frontWindowID() -> WindowID? {
+    keyWindow().id
+}
+
+/// What Accessibility says of the frontmost app's focused window.
+enum KeyWindow: Equatable {
+    /// The read failed. Not the same as no key window, and not permission to activate another app.
+    case unknown
+    /// The app has no focused window.
+    case none
+    case window(WindowID)
+
+    var id: WindowID? {
+        if case .window(let id) = self { id } else { nil }
+    }
 }
 
 /// Unlike the query convenience above, a focus repair must distinguish no key window from a failed AX read.
-/// nil means unknown, not permission to activate another app.
-func keyboardWindowID() -> UInt32? {
-    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+func keyWindow() -> KeyWindow {
+    guard let app = NSWorkspace.shared.frontmostApplication else { return .unknown }
     let element = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(element, 0.25)
     var value: CFTypeRef?
     let error = AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &value)
-    if error == .noValue { return 0 }
-    guard error == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    if error == .noValue { return .none }
+    guard error == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .unknown }
     var id: UInt32 = 0
-    guard _AXUIElementGetWindow(value as! AXUIElement, &id) == .success else { return nil }
-    return id
+    guard _AXUIElementGetWindow(value as! AXUIElement, &id) == .success else { return .unknown }
+    return WindowID(nonZero: id).map { .window($0) } ?? .none
 }
 
 /// Focuses a window on a Space that is on screen: AX raise, then activate its app. Never switches Spaces:
@@ -74,7 +87,7 @@ func keyboardWindowID() -> UInt32? {
 ///
 /// `raise` does the Accessibility part for a caller that already holds the window's element; it answers false when
 /// it could not, and the window is then looked up afresh.
-func focusWindow(pid: pid_t, id: UInt32, raise: ((pid_t, UInt32) -> Bool)? = nil) {
+func focusWindow(pid: pid_t, id: WindowID, raise: ((pid_t, WindowID) -> Bool)? = nil) {
     // Focus is on a window again, even when it is the one that had it before a `focus-monitor`.
     AppState.shared.displays.focusOverride = nil
     if AppState.shared.displays.display(ofWindow: id) != nil {
@@ -99,7 +112,7 @@ func focusWindow(pid: pid_t, id: UInt32, raise: ((pid_t, UInt32) -> Bool)? = nil
 func focusDesktop(of display: Display) {
     guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first,
           let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != finder.processIdentifier,
-          scuttle_window_space_id(frontWindowID()) != display.currentSpaceID else { return }
+          frontWindowID().flatMap(windowSpace) != display.currentSpaceID else { return }
     let app = front.localizedName ?? "the front app"
     let swoosh = dockSetting("workspaces-auto-swoosh") ?? true
     guard normalWindows(of: finder.processIdentifier, swoosh ? [.optionAll] : [.optionOnScreenOnly]).isEmpty else {

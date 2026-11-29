@@ -26,7 +26,7 @@ public func checkConfig(_ config: Config) -> [ConfigFinding] {
         findings.append(.init(level: .warning, message: "no [bindings]: no key bindings are active"))
     }
     // Harmless, so parsing accepts it; but a typo or a lowered `workspaces` leaves settings that never apply.
-    for number in config.workspaceLayouts.keys.sorted() where number > config.workspaces {
+    for number in config.workspaceLayouts.keys.sorted() where number.rawValue > config.workspaces {
         findings.append(.init(level: .warning, message: "workspace.\(number): past the last workspace (\(config.workspaces)), so it does nothing"))
     }
     for (combo, binding) in config.bindings.bindings.sorted(by: { $0.key.description < $1.key.description }) {

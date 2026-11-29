@@ -6,12 +6,12 @@ struct SpaceRemovalTests {
     private final class Server {
         var displays = [PlanDisplay(uuid: "L", monitor: Monitor(name: "Built-in", isMain: true, count: 1),
                                     spaces: [6, 1], current: 6)]
-        var targets: [UInt64] = [1]
+        var targets: [SpaceID] = [1]
         var posted = true
         var lands = true
         var removable = true
-        var destroyed: [UInt64] = []
-        var requested: [UInt64] = []
+        var destroyed: [SpaceID] = []
+        var requested: [SpaceID] = []
         var afterWait: (() -> Void)?
 
         func remove() -> Bool {
@@ -49,7 +49,7 @@ struct SpaceRemovalTests {
     }
 
     @Test func unknownCurrentOrMissingSourceFailsClosed() {
-        for current: UInt64 in [0, 999] {
+        for current: SpaceID in [0, 999] {
             let server = Server()
             server.displays[0].current = current
             #expect(!server.remove())
@@ -92,7 +92,7 @@ struct SpaceRemovalTests {
         var displays = [PlanDisplay(uuid: "L", monitor: Monitor(name: "Built-in", isMain: true, count: 1),
                                     spaces: [6, 1], current: duringWait ? 6 : 1)]
         var reads = 0
-        var destroyed: [UInt64] = []
+        var destroyed: [SpaceID] = []
         numbers.noteTopologyChange(from: displays)
         numbers.withArrangement {
             let removal = SpaceRemoval(snapshot: {

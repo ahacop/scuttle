@@ -40,7 +40,7 @@ extension Command {
     private static func parse(_ name: String, _ args: [String]) throws(CommandError) -> Command? {
         if ["move-window-to-workspace", "move-window-to-display", "layout"].contains(name),
            let index = args.firstIndex(of: "--window-id") {
-            guard args.indices.contains(index + 1), let id = UInt32(args[index + 1]), id > 0 else { return nil }
+            guard args.indices.contains(index + 1), let id = UInt32(args[index + 1]).flatMap(WindowID.init(nonZero:)) else { return nil }
             var rest = args
             rest.removeSubrange(index...index + 1)
             guard !rest.contains("--window-id"), let command = try parse(name, rest) else { return nil }
@@ -152,7 +152,7 @@ extension Command {
         case "next": return .next
         default:
             guard let n = Int(word), n >= 1 else { return nil }
-            return .number(n)
+            return .number(WorkspaceNumber(n))
         }
     }
 

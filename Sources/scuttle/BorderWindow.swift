@@ -27,18 +27,18 @@ final class BorderWindow {
         }
     }
 
-    private let target: UInt32
+    private let target: WindowID
     /// The edge windows; all 0 until created.
     private var border = ScuttleBorder()
     private var created = false
     private var scale = 0.0
-    private var spaceID: UInt64 = 0
+    private var spaceID: SpaceID?
     private var drawn: Look?
     private var isShown = false
     /// The window's size when the border was last tracked, to tell a size still changing from one that has arrived.
     private var tracked: CGSize?
 
-    init(target: UInt32) {
+    init(target: WindowID) {
         self.target = target
     }
 
@@ -47,7 +47,7 @@ final class BorderWindow {
     }
 
     /// Whether `id` is one of this border's own windows.
-    func owns(_ id: UInt32) -> Bool { scuttle_border_owns(&border, id) }
+    func owns(_ id: WindowID) -> Bool { scuttle_border_owns(&border, id.rawValue) }
 
     /// Place and draw the border around `window`, redrawn only when its look changed. During an animated resize
     /// this runs once a frame per window: a redraw costs about 2 ms more than a move (scripts/border-bench.sh), and a
@@ -64,19 +64,19 @@ final class BorderWindow {
         if scale != self.scale { recreate(scale: scale) }
         guard created else { return true }
 
-        if spaceID != window.spaceID, window.spaceID != 0 {
-            scuttle_border_move_to_space(&border, window.spaceID)
-            spaceID = window.spaceID
+        if let space = window.spaceID, spaceID != space {
+            scuttle_border_move_to_space(&border, space.rawValue)
+            spaceID = space
         }
         let order: ScuttleBorderOrder = config.order == .above ? .above : .below
         if look == drawn {
-            scuttle_border_move(&border, target, window.frame, config.width, order)
+            scuttle_border_move(&border, target.rawValue, window.frame, config.width, order)
         } else if isShown, let drawn, look == drawn.with(color: color), Self.recolors {
             // Only the colour changed, as when focus moves: the pieces are redrawn where they are, then placed as
             // for a move.
             let rgba = ScuttleBorderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
             scuttle_border_recolor(&border, window.frame, Int32(window.cornerRadius), rgba, config.width)
-            scuttle_border_move(&border, target, window.frame, config.width, order)
+            scuttle_border_move(&border, target.rawValue, window.frame, config.width, order)
             self.drawn = look
         } else if isShown, let drawn, look == drawn.with(size: window.frame.size), tracked != window.frame.size, Self.stretches,
                   stretch(to: window, color: color, width: config.width) {
@@ -84,7 +84,7 @@ final class BorderWindow {
             return false
         } else {
             let rgba = ScuttleBorderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
-            scuttle_border_update(&border, target, window.frame, Int32(window.cornerRadius), rgba, config.width, order)
+            scuttle_border_update(&border, target.rawValue, window.frame, Int32(window.cornerRadius), rgba, config.width, order)
             drawn = look
         }
         isShown = true
@@ -162,7 +162,7 @@ final class BorderWindow {
         scuttle_border_destroy(&border)
         created = scuttle_border_create(&border, scale)
         self.scale = scale
-        spaceID = 0
+        spaceID = nil
         drawn = nil
     }
 }

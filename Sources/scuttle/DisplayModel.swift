@@ -1,4 +1,5 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 // Fans the one process-wide WindowServer callback out to every model that wants events.
@@ -49,7 +50,7 @@ final class EventHub {
 
 /// One display as the model last read it.
 struct Display: Equatable {
-    let uuid: String
+    let uuid: DisplayID
     let id: CGDirectDisplayID
     /// Global CG coordinates, top-left origin.
     let frame: CGRect
@@ -58,11 +59,11 @@ struct Display: Equatable {
     let visibleArea: CGRect
     let isMain: Bool
     /// Every Space in Mission Control order, full-screen ones included. Swipes step over all of them.
-    let spaces: [UInt64]
+    let spaces: [SpaceID]
     /// User Spaces only, in Mission Control order; full-screen Spaces are left out. Which workspace each is,
     /// if any, is `WorkspaceNumbers`'s business.
-    let userSpaces: [UInt64]
-    let currentSpaceID: UInt64
+    let userSpaces: [SpaceID]
+    let currentSpaceID: SpaceID
 }
 
 // Displays, their Spaces, the current and previous Space per display, and which display has focus.
@@ -71,14 +72,14 @@ final class DisplayModel {
     private(set) var displays: [Display] = []
     private let readSnapshot: (() -> [Display])?
     /// The Space each display was on before its current one, by display UUID, for back-and-forth.
-    private var previousSpaceIDs: [String: UInt64] = [:]
+    private var previousSpaceIDs: [DisplayID: SpaceID] = [:]
     /// The Space each display last settled on: a swipe passes through the Spaces between, which don't count.
-    private var settledSpaceIDs: [String: UInt64] = [:]
+    private var settledSpaceIDs: [DisplayID: SpaceID] = [:]
     private var observers: [(DisplayModel) -> Void] = []
     private var settledObservers: [(DisplayModel) -> Void] = []
     /// The UUID of a display `focus-monitor` focused without a window to focus there. It stands in for the
     /// focused window's display until focus next changes.
-    var focusOverride: String?
+    var focusOverride: DisplayID?
 
     init(readSnapshot: (() -> [Display])? = nil) {
         self.readSnapshot = readSnapshot
@@ -139,14 +140,22 @@ final class DisplayModel {
         settledObservers.append(handler)
     }
 
-    /// The display chosen by `focus-monitor`, else that of the focused window (or `window`), else the one under
-    /// the cursor, else the main display.
-    func focusedDisplay(window wid: UInt32? = nil) -> Display? {
+    /// The display chosen by `focus-monitor`, else that of the front app's focused window, else the one under the
+    /// cursor, else the main display.
+    func focusedDisplay() -> Display? {
+        focusedDisplay(window: frontWindowID)
+    }
+
+    /// As `focusedDisplay()`, taking `window` for the focused one, or none: the front app is not asked.
+    func focusedDisplay(window wid: WindowID?) -> Display? {
+        focusedDisplay(window: { wid })
+    }
+
+    private func focusedDisplay(window: () -> WindowID?) -> Display? {
         // The only display, without asking the front app over Accessibility which window has focus.
         if displays.count == 1 { return displays[0] }
         if let chosen = displays.first(where: { $0.uuid == focusOverride }) { return chosen }
-        let wid = wid ?? frontWindowID()
-        if wid != 0, let display = display(ofWindow: wid) { return display }
+        if let wid = window(), let display = display(ofWindow: wid) { return display }
         if let cursor = CGEvent(source: nil)?.location, let display = displays.first(where: { $0.frame.contains(cursor) }) {
             return display
         }
@@ -154,9 +163,9 @@ final class DisplayModel {
     }
 
     /// The display showing the window's Space, or failing that the one containing its frame's centre.
-    func display(ofWindow wid: UInt32) -> Display? {
-        if let display = display(containingSpace: scuttle_window_space_id(wid)) { return display }
-        let info = scuttle_window_info(wid)
+    func display(ofWindow wid: WindowID) -> Display? {
+        if let display = display(containingSpace: windowSpace(wid)) { return display }
+        let info = windowInfo(wid)
         guard info.exists else { return nil }
         return display(containing: info.frame)
     }
@@ -166,18 +175,19 @@ final class DisplayModel {
         displays.first { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }
     }
 
-    func display(containingSpace spaceID: UInt64) -> Display? {
-        spaceID == 0 ? nil : displays.first { $0.spaces.contains(spaceID) }
+    func display(containingSpace spaceID: SpaceID?) -> Display? {
+        spaceID.flatMap { space in displays.first { $0.spaces.contains(space) } }
     }
 
     /// Whether the Space is one of macOS's full-screen Spaces rather than a desktop. False for a Space no display
     /// has, such as one made since the last refresh.
-    func isFullscreenSpace(_ spaceID: UInt64) -> Bool {
-        display(containingSpace: spaceID).map { !$0.userSpaces.contains(spaceID) } ?? false
+    func isFullscreenSpace(_ spaceID: SpaceID?) -> Bool {
+        guard let spaceID else { return false }
+        return display(containingSpace: spaceID).map { !$0.userSpaces.contains(spaceID) } ?? false
     }
 
     /// The Space the display was on before its current one.
-    func previousSpace(on display: Display) -> UInt64? {
+    func previousSpace(on display: Display) -> SpaceID? {
         previousSpaceIDs[display.uuid]
     }
 
@@ -186,11 +196,11 @@ final class DisplayModel {
             // Skip a display that went away between the Space query and now; its bounds would be stale.
             guard d.displayID != 0, CGDisplayIsOnline(d.displayID) != 0 else { return nil }
             let frame = CGDisplayBounds(d.displayID)
-            return Display(uuid: d.uuid, id: d.displayID, frame: frame, visibleArea: visibleArea(of: d.displayID, frame: frame),
+            return Display(uuid: DisplayID(d.uuid), id: d.displayID, frame: frame, visibleArea: visibleArea(of: d.displayID, frame: frame),
                            isMain: CGDisplayIsMain(d.displayID) != 0,
-                           spaces: d.spaces.map(\.spaceID),
-                           userSpaces: d.spaces.filter(\.isUser).map(\.spaceID),
-                           currentSpaceID: d.currentSpaceID)
+                           spaces: d.spaces.map { SpaceID($0.spaceID) },
+                           userSpaces: d.spaces.filter(\.isUser).map { SpaceID($0.spaceID) },
+                           currentSpaceID: SpaceID(d.currentSpaceID))
         }
     }
 }

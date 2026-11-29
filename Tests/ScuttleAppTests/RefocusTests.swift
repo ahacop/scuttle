@@ -9,7 +9,7 @@ struct RefocusTargetTests {
         let frames = [CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 1000, y: 0, width: 1000, height: 800)]
         let displays = frames.enumerated().map { index, frame in
             Display(uuid: "\(index)", id: 0, frame: frame, visibleArea: frame, isMain: index == 0,
-                    spaces: [UInt64(index + 1)], userSpaces: [UInt64(index + 1)], currentSpaceID: UInt64(index + 1))
+                    spaces: [SpaceID(UInt64(index + 1))], userSpaces: [SpaceID(UInt64(index + 1))], currentSpaceID: SpaceID(UInt64(index + 1)))
         }
         let model = DisplayModel(readSnapshot: { displays })
         model.reconcile()
@@ -22,7 +22,7 @@ struct RefocusTargetTests {
         let input = RefocusInput(counts: [1, 2, 3, 4, 5])
         let source = RefocusWindow(id: 9, pid: 42, space: 10, display: "left")
         let repair = FocusRepair(leaving: source, removed: removed, input: input)
-        #expect(repair.allows(keyboard: RefocusWindow(id: 0, pid: 0, space: 0, display: nil), input: input))
+        #expect(repair.allows(keyboard: RefocusWindow(id: nil, pid: 0, space: nil, display: nil), input: input))
         #expect(repair.allows(keyboard: source, input: input))
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 10, display: "left"), input: input))
         #expect(!repair.allows(keyboard: nil, input: input))
@@ -35,7 +35,7 @@ struct RefocusTargetTests {
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 99, space: 20, display: "right"), input: input))
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 11, display: "left"), input: input))
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 20, display: nil), input: input))
-        #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 0, display: "right"), input: input))
+        #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: nil, display: "right"), input: input))
         let unknown = FocusRepair(leaving: RefocusWindow(id: 9, pid: 0, space: 10, display: "left"), removed: true, input: input)
         #expect(!unknown.allows(keyboard: RefocusWindow(id: 3, pid: 0, space: 20, display: "right"), input: input))
     }
@@ -50,7 +50,7 @@ struct RefocusTargetTests {
         let input = RefocusInput(counts: [1, 2, 3, 4, 5, 6], dragged: true)
         let repair = FocusRepair(leaving: RefocusWindow(id: 9, pid: 42, space: 10, display: "left"), removed: true, input: input)
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 20, display: "right"), input: input))
-        #expect(!repair.allows(keyboard: RefocusWindow(id: 0, pid: 0, space: 0, display: nil), input: input))
+        #expect(!repair.allows(keyboard: RefocusWindow(id: nil, pid: 0, space: nil, display: nil), input: input))
     }
 
     @Test(arguments: 0..<8)
@@ -59,7 +59,7 @@ struct RefocusTargetTests {
         var changed = input.counts
         changed[event] += 1
         let repair = FocusRepair(leaving: RefocusWindow(id: 9, pid: 42, space: 10, display: "left"), removed: true, input: input)
-        #expect(!repair.allows(keyboard: RefocusWindow(id: 0, pid: 0, space: 0, display: nil), input: RefocusInput(counts: changed)))
+        #expect(!repair.allows(keyboard: RefocusWindow(id: nil, pid: 0, space: nil, display: nil), input: RefocusInput(counts: changed)))
         #expect(!repair.allows(keyboard: RefocusWindow(id: 3, pid: 42, space: 20, display: "right"), input: RefocusInput(counts: changed)))
     }
 
@@ -80,8 +80,8 @@ struct FocusDepartureTests {
 
     @Test func aLossToNoWindowRemainsOwnedWithoutATimeout() {
         var loss = FocusDeparture()
-        loss.changed(from: 3, to: 0, input: input)
-        #expect(loss.hadFocus(3, focused: 0, input: input))
+        loss.changed(from: 3, to: nil, input: input)
+        #expect(loss.hadFocus(3, focused: nil, input: input))
     }
 
     @Test func aWindowTheUserHadLeftDidNotHaveFocus() {
@@ -114,30 +114,30 @@ struct FocusDepartureTests {
 
     @Test func anotherWindowEndsOwnershipEvenIfItAlsoLosesFocus() {
         var loss = FocusDeparture()
-        loss.changed(from: 3, to: 0, input: input)
-        loss.changed(from: 0, to: 5, input: input)
-        loss.changed(from: 5, to: 0, input: input)
-        #expect(!loss.hadFocus(3, focused: 0, input: input))
-        #expect(loss.hadFocus(5, focused: 0, input: input))
+        loss.changed(from: 3, to: nil, input: input)
+        loss.changed(from: nil, to: 5, input: input)
+        loss.changed(from: 5, to: nil, input: input)
+        #expect(!loss.hadFocus(3, focused: nil, input: input))
+        #expect(loss.hadFocus(5, focused: nil, input: input))
     }
 
     @Test func inputEndsOwnershipEvenWhenItLeavesNoKeyWindow() {
         var loss = FocusDeparture()
-        loss.changed(from: 3, to: 0, input: input)
-        #expect(!loss.hadFocus(3, focused: 0, input: RefocusInput(counts: [2, 2, 3, 4, 5])))
+        loss.changed(from: 3, to: nil, input: input)
+        #expect(!loss.hadFocus(3, focused: nil, input: RefocusInput(counts: [2, 2, 3, 4, 5])))
     }
 
     @Test func reusedIDsDoNotInheritOwnership() {
         var loss = FocusDeparture()
-        loss.changed(from: 3, to: 0, input: input)
+        loss.changed(from: 3, to: nil, input: input)
         loss.forget(3)
-        #expect(!loss.hadFocus(3, focused: 0, input: input))
+        #expect(!loss.hadFocus(3, focused: nil, input: input))
     }
 
     @Test func noWindowDoesNotReplaceTheOwner() {
         var loss = FocusDeparture()
-        loss.changed(from: 3, to: 0, input: input)
-        loss.changed(from: 0, to: 0, input: input)
-        #expect(loss.hadFocus(3, focused: 0, input: input))
+        loss.changed(from: 3, to: nil, input: input)
+        loss.changed(from: nil, to: nil, input: input)
+        #expect(loss.hadFocus(3, focused: nil, input: input))
     }
 }

@@ -1,3 +1,5 @@
+@_exported import ScuttleIDs
+
 // Which native Space each workspace is, and the one step that brings the Spaces closer to the config: a
 // workspace per Space, each on its display (`[workspace-to-display]`, else the main display), in number order
 // on each display, and no empty Space left over. The app runs the step, re-reads the Spaces and asks again,
@@ -6,13 +8,13 @@
 
 /// A display as the plan sees it.
 public struct PlanDisplay: Equatable {
-    public var uuid: String
+    public var uuid: DisplayID
     public var monitor: Monitor
     /// User Spaces in Mission Control order; full-screen Spaces are left out.
-    public var spaces: [UInt64]
-    public var current: UInt64
+    public var spaces: [SpaceID]
+    public var current: SpaceID
 
-    public init(uuid: String, monitor: Monitor, spaces: [UInt64], current: UInt64) {
+    public init(uuid: DisplayID, monitor: Monitor, spaces: [SpaceID], current: SpaceID) {
         self.uuid = uuid
         self.monitor = monitor
         self.spaces = spaces
@@ -22,26 +24,26 @@ public struct PlanDisplay: Equatable {
 
 public enum PlanAction: Equatable {
     /// Create a user Space at the end of the display's strip.
-    case create(display: String)
+    case create(display: DisplayID)
     /// Move every window on one Space to another.
-    case move(from: UInt64, to: UInt64)
+    case move(from: SpaceID, to: SpaceID)
     /// Remove an empty Space no workspace is on.
-    case remove(space: UInt64)
+    case remove(space: SpaceID)
 }
 
 public struct PlanStep: Equatable {
     /// Workspace number to Space, updated for this step. The app keeps it for the next one. It assumes the
     /// action succeeds; the app reverts it when the action fails.
-    public var binding: [Int: UInt64]
+    public var binding: [WorkspaceNumber: SpaceID]
     /// What to do next, nil when the Spaces match the config.
     public var action: PlanAction?
 }
 
 public struct WorkspacePlan {
     public let count: Int
-    public let assignments: [Int: [MonitorPattern]]
+    public let assignments: [WorkspaceNumber: [MonitorPattern]]
 
-    public init(count: Int, assignments: [Int: [MonitorPattern]]) {
+    public init(count: Int, assignments: [WorkspaceNumber: [MonitorPattern]]) {
         self.count = count
         self.assignments = assignments
     }
@@ -51,12 +53,12 @@ public struct WorkspacePlan {
     }
 
     /// Workspace numbers, 1 through `count`; none when `count` is 0.
-    private var numbers: StrideThrough<Int> { stride(from: 1, through: count, by: 1) }
+    private var numbers: [WorkspaceNumber] { WorkspaceNumber.all(upTo: count) }
 
     /// The display each workspace lives on: the display its first matching pattern names, else the main one.
-    public func homes(_ displays: [PlanDisplay]) -> [Int: String] {
+    public func homes(_ displays: [PlanDisplay]) -> [WorkspaceNumber: DisplayID] {
         guard let main = displays.first(where: \.monitor.isMain) ?? displays.first else { return [:] }
-        var homes: [Int: String] = [:]
+        var homes: [WorkspaceNumber: DisplayID] = [:]
         for n in numbers {
             let assigned = assignments[n]?.lazy.compactMap { pattern in displays.first { pattern.matches($0.monitor) } }.first
             homes[n] = (assigned ?? main).uuid
@@ -74,7 +76,7 @@ public struct WorkspacePlan {
     /// Space), and extra Spaces stay untouched. Window moves between existing Spaces still run.
     /// `preserving` exempts surviving-display bindings from numeric order after a topology change.
     /// They reserve their Spaces but do not constrain where arriving workspaces may be placed.
-    public func step(_ displays: [PlanDisplay], binding: [Int: UInt64], occupied: Set<UInt64>, preserving: Set<UInt64> = [], manageSpaces: Bool = true) -> PlanStep {
+    public func step(_ displays: [PlanDisplay], binding: [WorkspaceNumber: SpaceID], occupied: Set<SpaceID>, preserving: Set<SpaceID> = [], manageSpaces: Bool = true) -> PlanStep {
         let all = Set(displays.flatMap(\.spaces))
         // Forget Spaces that are gone and workspaces past the count; one workspace per Space.
         var binding = binding.filter { n, space in numbers.contains(n) && all.contains(space) }
@@ -120,7 +122,7 @@ public struct WorkspacePlan {
     /// on each display, the numbers of the workspaces that live there go, smallest first, to their Spaces from
     /// left to right. Spaces and windows stay where they are, and the numbers are back in the order `step`
     /// keeps, so it has nothing to move. A workspace off its display, or whose Space is gone, keeps its number.
-    public func renumbered(_ displays: [PlanDisplay], binding: [Int: UInt64], preserving: Set<UInt64> = []) -> [Int: UInt64] {
+    public func renumbered(_ displays: [PlanDisplay], binding: [WorkspaceNumber: SpaceID], preserving: Set<SpaceID> = []) -> [WorkspaceNumber: SpaceID] {
         let homes = homes(displays)
         var result = binding
         for display in displays {

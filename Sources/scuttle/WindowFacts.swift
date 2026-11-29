@@ -22,13 +22,13 @@ final class WindowFactsCache {
         let identity: Window.Identity
         let facts: WindowFacts
     }
-    private var entries: [UInt32: Entry] = [:]
+    private var entries: [WindowID: Entry] = [:]
     private struct Retry {
         let identity: Window.Identity
         let token = UUID()
     }
-    private var retries: [UInt32: Retry] = [:]
-    var onChange: ((UInt32) -> Void)?
+    private var retries: [WindowID: Retry] = [:]
+    var onChange: ((WindowID) -> Void)?
     private let read: (Window) -> WindowFacts?
     private let schedule: (TimeInterval, @escaping () -> Void) -> Void
 
@@ -41,7 +41,7 @@ final class WindowFactsCache {
     }
 
     /// ID-only diagnostic queries still use the cached snapshot, never a fresh AX lookup.
-    func identifier(for id: UInt32) -> String? { entries[id]?.facts.identifier }
+    func identifier(for id: WindowID) -> String? { entries[id]?.facts.identifier }
 
     func facts(for window: Window) -> WindowFacts? {
         guard entries[window.id]?.identity == window.identity else { return nil }
@@ -54,7 +54,7 @@ final class WindowFactsCache {
         if facts != before { onChange?(window.id) }
     }
 
-    func forget(_ id: UInt32) {
+    func forget(_ id: WindowID) {
         entries[id] = nil
         retries[id] = nil
     }

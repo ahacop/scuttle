@@ -7,7 +7,7 @@ public enum Command: Equatable, Sendable {
     case workspace(WorkspaceTarget)
     case workspaceBackAndForth
     /// An explicit target for commands that already accept a window override in the dispatcher.
-    indirect case targetWindow(UInt32, Command)
+    indirect case targetWindow(WindowID, Command)
     case moveWindowToWorkspace(WorkspaceTarget, follow: Bool)
     case moveWindowToDisplay(DisplayTarget, follow: Bool)
     /// Focus the neighbour in a direction. `boundaries` says where the search stops, `action` what happens there.
@@ -41,7 +41,7 @@ public enum Command: Equatable, Sendable {
 
 /// A 1-based workspace number on the focused display, or its neighbour.
 public enum WorkspaceTarget: Equatable, Sendable {
-    case number(Int)
+    case number(WorkspaceNumber)
     case prev, next
 }
 

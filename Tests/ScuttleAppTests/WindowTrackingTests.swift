@@ -22,12 +22,12 @@ struct WindowTrackingTests {
         }
     }
 
-    private let sibling: UInt32 = 900_081
+    private let sibling: WindowID = 900_081
 
     /// A full-screen Space: on the display, but not one of its desktops.
-    private let fullscreenSpace: UInt64 = 30
+    private let fullscreenSpace: SpaceID = 30
 
-    private func fixture(space: UInt64 = 10, blockNativeFullscreen: Bool? = nil) -> (Coordinator, Window) {
+    private func fixture(space: SpaceID = 10, blockNativeFullscreen: Bool? = nil) -> (Coordinator, Window) {
         let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
         let display = Display(uuid: "test", id: 0, frame: bounds, visibleArea: bounds,
                               isMain: true, spaces: [10, 20, 30], userSpaces: [10, 20], currentSpaceID: 10)
@@ -84,7 +84,7 @@ struct WindowTrackingTests {
 
     @Test func nativeTabTakesOverBeforeTheOldTileIsReleased() {
         let (owner, original) = fixture()
-        let newcomer: UInt32 = 900_080
+        let newcomer: WindowID = 900_080
         owner.tracked[newcomer] = TrackedWindow(.heldAsTab(of: original.id))
         var window = original
         window.isOrderedIn = false

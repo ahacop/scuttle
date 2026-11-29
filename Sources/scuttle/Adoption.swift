@@ -17,11 +17,12 @@ extension Coordinator {
 
     /// Starts moving a just-classified new window to `target`, the display that had focus when it first showed,
     /// holding it out of the workspaces meanwhile. False if it stays where the app put it.
-    func adopt(_ window: Window, onto target: String) -> Bool {
+    func adopt(_ window: Window, onto target: DisplayID) -> Bool {
         guard let floating = tracked[window.id]?.stage.isFloating,
               let display = displays.displays.first(where: { $0.uuid == target }),
-              let current = displays.display(containingSpace: window.spaceID), current.uuid != display.uuid,
-              current.userSpaces.contains(window.spaceID), display.userSpaces.contains(display.currentSpaceID)
+              let space = window.spaceID,
+              let current = displays.display(containingSpace: space), current.uuid != display.uuid,
+              current.userSpaces.contains(space), display.userSpaces.contains(display.currentSpaceID)
         else { return false }
         tracked[window.id]?.stage = .adopting(floating: floating)
         // Out of the event handler: the move waits for the window to arrive, and its events re-enter `track`.

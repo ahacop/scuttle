@@ -29,7 +29,7 @@ struct BorderRuleIntegrationTests {
         [[rules]]
         run = ['layout floating', 'exec-and-forget echo must-not-replay', 'move-window-to-workspace 4']
         """
-        var reads: [UInt32] = []
+        var reads: [WindowID] = []
         let facts = WindowFactsCache(read: { window in
             reads.append(window.id)
             return WindowFacts(title: "Untitled", kind: .normal,

@@ -1,4 +1,5 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 // `scuttle debug events` prints the WindowServer event stream with the model's view of each window until
@@ -35,7 +36,7 @@ func runDebug(_ args: [String]) -> Int32 {
         let kind = name(event.kind)
         var line = "\(t) \(kind.padding(toLength: 14, withPad: " ", startingAt: 0)) \(event.change)"
         if event.pid != 0 { line += " pid=\(event.pid)" }
-        if event.spaceID != 0 { line += " space=\(event.spaceID)" }
+        if let space = event.spaceID { line += " space=\(space)" }
         if let window = event.window { line += "  " + describe(window) }
         print(line)
         fflush(stdout)
@@ -47,8 +48,8 @@ func runDebug(_ args: [String]) -> Int32 {
 /// Runs a window or app action; nil for an unknown action. 0 on success, 1 when the target is not there.
 private func debugAction(_ action: String, _ n: Int32, _ values: [Double]) -> Int32? {
     func window() -> AXUIElement? {
-        let info = scuttle_window_info(UInt32(n))
-        return info.exists ? axWindow(pid: info.pid, wid: UInt32(n), timeout: 1) : nil
+        let info = windowInfo(WindowID(UInt32(n)))
+        return info.exists ? axWindow(pid: info.pid, wid: WindowID(UInt32(n)), timeout: 1) : nil
     }
     func done(_ ok: Bool) -> Int32 {
         if !ok { fputs("debug: \(action) \(n) failed\n", stderr) }
@@ -87,7 +88,7 @@ private func describe(_ w: Window) -> String {
     if w.isMinimized { flags.append("minimized") }
     if !w.isVisible { flags.append("non-visible") }
     if !w.isDocument { flags.append("non-document") }
-    return "wid=\(w.id) pid=\(w.pid) space=\(w.spaceID) level=\(w.level) radius=\(w.cornerRadius) \(f) [\(flags.joined(separator: ","))] \(w.appName ?? "?") \(w.bundleID ?? "")"
+    return "wid=\(w.id) pid=\(w.pid) space=\(w.spaceID?.rawValue ?? 0) level=\(w.level) radius=\(w.cornerRadius) \(f) [\(flags.joined(separator: ","))] \(w.appName ?? "?") \(w.bundleID ?? "")"
 }
 
 private func name(_ kind: ScuttleEventKind) -> String {

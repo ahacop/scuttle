@@ -13,7 +13,7 @@ import ScuttlePrivate
 
 extension Coordinator {
     /// Whether the Space is one of macOS's full-screen Spaces rather than a desktop.
-    func isNativeFullscreenSpace(_ space: UInt64) -> Bool {
+    func isNativeFullscreenSpace(_ space: SpaceID?) -> Bool {
         displays.isFullscreenSpace(space)
     }
 
@@ -22,7 +22,7 @@ extension Coordinator {
     /// where they were left and nothing on screen says which way it lies. A full-screen Space has no such place
     /// among the workspaces, and a whole screen replaced in one frame, by a different app, reads as a glitch.
     /// `SpaceSwitcher` only slides between Spaces next to each other, and cuts across any others.
-    func spaceSlide(from: UInt64, to: UInt64) -> Double {
+    func spaceSlide(from: SpaceID, to: SpaceID) -> Double {
         guard animates, isNativeFullscreenSpace(from) || isNativeFullscreenSpace(to) else { return 0 }
         return Double(config.animations.durationMs) / 1000
     }
@@ -41,7 +41,7 @@ extension Coordinator {
         guard enabled, config.blockNativeFullscreen else { return }
         let own = ProcessInfo.processInfo.processIdentifier
         for display in displays.displays where isNativeFullscreenSpace(display.currentSpaceID) {
-            for id in scuttle_space_window_ids(display.currentSpaceID, false).map(\.uint32Value) where !isBorderWindow(id) {
+            for id in spaceWindows(display.currentSpaceID, includingMinimized: false) where !isBorderWindow(id) {
                 if let window = model.windows[id], window.level != 0 { continue }
                 guard let pid = model.windows[id]?.pid ?? windowPID(id), pid != own else { continue }
                 askToLeaveNativeFullscreen(id, pid: pid)
@@ -69,7 +69,7 @@ extension Coordinator {
     /// Called by `track` once a window scuttle brought out of full screen is back on a workspace: shows it
     /// with scuttle's `fullscreen` there, as it asked for. A floating window, or one on an untiled workspace, is
     /// only let go.
-    func finishLeavingNativeFullscreen(_ id: WindowID, in key: UInt64?) {
+    func finishLeavingNativeFullscreen(_ id: WindowID, in key: SpaceID?) {
         guard tracked[id]?.askedToLeaveFullscreen != nil else { return }
         tracked[id]?.askedToLeaveFullscreen = nil
         if let key, workspaces[key]?.contains(id) == true {

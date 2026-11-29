@@ -1,4 +1,5 @@
 import Foundation
+import ScuttleIDs
 
 // The config's `[hooks]`: `workspace-changing` when scuttle starts or retargets a switch, `workspace-changed`
 // when any display's current workspace changes (scuttle's switches and native ones alike), a scuttle switch
@@ -10,7 +11,7 @@ final class Hooks {
     private var workspaceHooks: WorkspaceHooks?
     private var pendingFocus: DispatchWorkItem?
     /// The displays connected when last seen, by UUID.
-    private var connected: Set<String> = []
+    private var connected: Set<DisplayID> = []
 
     func start() {
         let state = AppState.shared
@@ -36,7 +37,7 @@ final class Hooks {
     }
 
     /// Announces where a scuttle switch is going before it lands, so a bar can show it at once.
-    private func switchTargeted(_ uuid: String, _ target: UInt64) {
+    private func switchTargeted(_ uuid: DisplayID, _ target: SpaceID) {
         let displays = AppState.shared.displays.displays
         guard let i = displays.firstIndex(where: { $0.uuid == uuid }) else { return }
         let workspace = AppState.shared.numbers.label(of: target)

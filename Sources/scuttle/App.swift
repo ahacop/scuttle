@@ -144,7 +144,7 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // These commands exist even when their workspace has no desktop. Honor explicit availability
         // rather than AppKit's action-based validation, which would enable them again.
         for menu in [go, moveTo, moveFollow] { menu.autoenablesItems = false }
-        for n in 1...max(count, 1) {
+        for n in WorkspaceNumber.all(upTo: max(count, 1)) {
             let title = "Workspace \(n)" + (n == current ? " (current)" : "")
             let available = n != current && state.numbers.space(of: n) != nil
             go.addItem(item(title, "workspace \(n)", enabled: available))

@@ -16,7 +16,7 @@ final class Animator: NSObject {
     private struct Entry {
         var animation: FrameAnimation
         let pid: pid_t
-        var key: UInt64
+        var key: SpaceID
         /// Where the window was when it started to move, until its first step is written.
         var start: CGRect?
     }
@@ -33,7 +33,7 @@ final class Animator: NSObject {
     private let lock = NSLock()
     private var entries: [WindowID: Entry] = [:]
     /// By workspace, the rest of its latest pass, run on the main thread once its windows have arrived.
-    private var finishes: [UInt64: () -> Void] = [:]
+    private var finishes: [SpaceID: () -> Void] = [:]
     /// The display link driving steps, on the animation thread's run loop; nil while nothing moves.
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval?
@@ -118,7 +118,7 @@ final class Animator: NSObject {
 
     /// Move the workspace's windows from `starts` to `targets`, then run `finish`. Windows already there, or with
     /// no start, are left to `finish`; with none left to move, it runs at once.
-    func animate(_ key: UInt64, from starts: [WindowID: CGRect], to targets: [WindowID: CGRect],
+    func animate(_ key: SpaceID, from starts: [WindowID: CGRect], to targets: [WindowID: CGRect],
                  pids: [WindowID: pid_t], then finish: @escaping () -> Void) {
         let (ready, moving) = lock.withLock { () -> ([() -> Void], Bool) in
             for (id, entry) in entries where entry.key == key && targets[id] == nil { entries[id] = nil }

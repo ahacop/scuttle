@@ -41,7 +41,7 @@ struct WindowRuleIntegrationTests {
     @Test func documentQueuesCommandsInOrderForTheClassifiedWindow() throws {
         let owner = try coordinator()
         var queued: [Command] = []
-        var targets: [UInt32] = []
+        var targets: [WindowID] = []
         let result = owner.classify(window, kind: .normal, resizable: true, title: "Untitled",
                                     identifier: "Document", lacksFullscreen: true) { command, id in
             queued.append(command)

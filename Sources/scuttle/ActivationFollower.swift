@@ -1,4 +1,5 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 // Follows app activation (Cmd-Tab, Dock click) to the display and Space of the app's window when the
@@ -21,7 +22,7 @@ private let windowGrace = 250 * ms
 
 // The last Space seen on each display, updated whenever the display model changes and checked again on every
 // activation, since the model may not have caught up with a swipe posted by another process yet.
-private var lastSeenSpaceIDs: [String: UInt64] = [:]
+private var lastSeenSpaceIDs: [DisplayID: SpaceID] = [:]
 private var lastSpaceChangeAt: UInt64 = 0
 /// No activation has arrived since the last Space change.
 private var arrivalPending = false
@@ -153,8 +154,8 @@ private func noteFollow(_ text: String) {
 }
 
 // The Spaces of the app's normal windows, front to back: the first one is its frontmost window's.
-private func windowSpaces(of pid: pid_t) -> [UInt64] {
-    normalWindows(of: pid, [.optionAll]).map { scuttle_window_space_id($0) }
+private func windowSpaces(of pid: pid_t) -> [SpaceID] {
+    normalWindows(of: pid, [.optionAll]).compactMap { windowSpace($0) }
 }
 
 // Whether the app shows a normal window on a current Space; a hidden app does not.
@@ -164,12 +165,12 @@ private func hasWindowOnScreen(_ pid: pid_t) -> Bool {
 
 // Only the windows the window model tracks as normal count, so an app's hidden helper windows, which can sit
 // on any Space, don't. The window server's list supplies the front-to-back order.
-func normalWindows(of pid: pid_t, _ options: CGWindowListOption) -> [UInt32] {
+func normalWindows(of pid: pid_t, _ options: CGWindowListOption) -> [WindowID] {
     let known = AppState.shared.coordinator?.model.windows ?? [:]
     let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
     return info.compactMap { w in
         guard w[kCGWindowOwnerPID as String] as? pid_t == pid, w[kCGWindowLayer as String] as? Int == 0,
-              let id = w[kCGWindowNumber as String] as? UInt32, known[id]?.isNormal == true else { return nil }
+              let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)), known[id]?.isNormal == true else { return nil }
         return id
     }
 }
@@ -182,9 +183,9 @@ private func follow(_ pid: pid_t, name: String) {
     guard uptime() >= pausedUntil else { return log("activate \(name): not followed, following is paused") }
     let windows = normalWindows(of: pid, [.optionAll])
     let main = mainWindowID(of: pid)
-    let candidates = windows.contains(main) ? [main] + windows : windows
-    guard let (window, space, display) = candidates.lazy.compactMap({ wid -> (UInt32, UInt64, Display)? in
-        let sid = scuttle_window_space_id(wid)
+    let candidates = main.map { windows.contains($0) ? [$0] + windows : windows } ?? windows
+    guard let (window, space, display) = candidates.lazy.compactMap({ wid -> (WindowID, SpaceID, Display)? in
+        guard let sid = windowSpace(wid) else { return nil }
         return model.display(containingSpace: sid).map { (wid, sid, $0) }
     }).first else {
         return log("activate \(name): not followed, no display has its windows' Spaces \(windowSpaces(of: pid))")
@@ -204,7 +205,7 @@ private func follow(_ pid: pid_t, name: String) {
 // arrival rule takes the first of those for its own. One of them can leave another app in front of the one the user
 // chose: one whose window is on top there, or one picked on a Space passed on the way that also has a window here.
 // Focus the window once the display is on its Space.
-private func bringForward(_ window: UInt32, of pid: pid_t, name: String) {
+private func bringForward(_ window: WindowID, of pid: pid_t, name: String) {
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier != pid || frontWindowID() != window else { return }
     log("activate \(name): brought its window forward after the switch")
     if let coordinator = AppState.shared.coordinator, coordinator.model.windows[window] != nil {

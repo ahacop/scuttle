@@ -20,42 +20,43 @@ extension Coordinator {
         }
         let state: [String: Any] = [
             "enabled": enabled,
-            "focused": focusedWindow,
+            "focused": focusedWindow?.rawValue ?? 0,
             "displays": displays.displays.map { d in
-                ["uuid": d.uuid, "current-space": d.currentSpaceID, "spaces": d.spaces, "user-spaces": d.userSpaces,
+                ["uuid": d.uuid.rawValue, "current-space": d.currentSpaceID.rawValue, "spaces": d.spaces.map(\.rawValue),
+                 "user-spaces": d.userSpaces.map(\.rawValue),
                  "visible-area": debugFrame(d.visibleArea)] as [String: Any]
             },
-            "workspaces": Dictionary(uniqueKeysWithValues: numbers.map { ("\($0.key)", $0.value) }),
+            "workspaces": Dictionary(uniqueKeysWithValues: numbers.map { ("\($0.key)", $0.value.rawValue) }),
             "layouts": workspaces.map { key, workspace in
                 let layout = workspace.layout()
                 return [
-                    "display": displays.display(containingSpace: key)?.uuid ?? "", "space": key,
-                    "windows": workspace.windows,
-                    "focused": workspace.focused ?? 0,
-                    "fullscreen": workspace.fullscreen ?? 0,
+                    "display": displays.display(containingSpace: key)?.uuid.rawValue ?? "", "space": key.rawValue,
+                    "windows": workspace.windows.map(\.rawValue),
+                    "focused": workspace.focused?.rawValue ?? 0,
+                    "fullscreen": workspace.fullscreen?.rawValue ?? 0,
                     "expected": Dictionary(uniqueKeysWithValues: layout.frames.map { ("\($0.key)", debugFrame($0.value)) }),
                 ] as [String: Any]
             },
             "placements": tracked.compactMap { id, window -> [String: Any]? in
                 guard let floating = window.stage.isFloating else { return nil }
-                return ["id": id, "floating": floating,
-                        "display": window.stage.space.flatMap { displays.display(containingSpace: $0)?.uuid } ?? "",
-                        "space": window.stage.space ?? 0]
+                return ["id": id.rawValue, "floating": floating,
+                        "display": window.stage.space.flatMap { displays.display(containingSpace: $0)?.uuid.rawValue } ?? "",
+                        "space": window.stage.space?.rawValue ?? 0]
             },
-            "animating": animatingWindows.sorted(),
-            "dragging": dragging ?? 0,
+            "animating": animatingWindows.sorted().map(\.rawValue),
+            "dragging": dragging?.rawValue ?? 0,
             "size-limits": Dictionary(uniqueKeysWithValues: Self.declaredSizeLimits(of: workspaces.values.flatMap(\.windows)).map {
                 ("\($0.key)", [$0.value.minimum.width, $0.value.minimum.height, $0.value.maximum.width, $0.value.maximum.height])
             }),
             "minimum-sizes": Dictionary(uniqueKeysWithValues: applier.minimumSizes.map { ("\($0.key)", [$0.value.width, $0.value.height]) }),
             "windows": model.windows.values.sorted { $0.id < $1.id }.map { w in
-                let live = scuttle_window_info(w.id)
+                let live = windowInfo(w.id)
                 return [
-                    "id": w.id, "pid": w.pid, "app": w.appName ?? "", "bundle-id": w.bundleID ?? "",
+                    "id": w.id.rawValue, "pid": w.pid, "app": w.appName ?? "", "bundle-id": w.bundleID ?? "",
                     "window-identifier": windowFacts.facts(for: w)?.identifier.map { $0 as Any } ?? NSNull(),
-                    "frame": debugFrame(w.frame), "space": w.spaceID, "normal": w.isNormal, "minimized": w.isMinimized,
+                    "frame": debugFrame(w.frame), "space": w.spaceID?.rawValue ?? 0, "normal": w.isNormal, "minimized": w.isMinimized,
                     "hidden": isHidden(w.pid),
-                    "live-frame": live.exists ? debugFrame(live.frame) : [], "live-space": scuttle_window_space_id(w.id),
+                    "live-frame": live.exists ? debugFrame(live.frame) : [], "live-space": windowSpace(w.id)?.rawValue ?? 0,
                 ] as [String: Any]
             },
         ]

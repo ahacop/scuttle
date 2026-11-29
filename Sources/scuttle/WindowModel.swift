@@ -1,11 +1,12 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 // A window as WindowServer sees it. Identity includes the owner pid and when scuttle first saw
 // the window, so a window ID reused by WindowServer is never mistaken for the old window.
 struct Window {
     struct Identity: Hashable {
-        let id: UInt32
+        let id: WindowID
         let pid: pid_t
         let firstSeen: Date  // model start for windows that existed before it
     }
@@ -15,14 +16,14 @@ struct Window {
     let bundleID: String?
     var frame: CGRect = .zero
     var level = 0
-    var spaceID: UInt64 = 0
+    var spaceID: SpaceID?
     var isOrderedIn = false
     var isDocument = false
     var isVisible = false
     var isMinimized = false
     var cornerRadius = 0
 
-    var id: UInt32 { identity.id }
+    var id: WindowID { identity.id }
     var pid: pid_t { identity.pid }
 
     // Tileable: normal layer, on screen, visible (not minimized), a document window rather than a sheet,
@@ -37,7 +38,7 @@ struct WindowEvent {
     let change: Change
     let window: Window?  // after the change; last known state for .removed
     let pid: pid_t       // window owner, or the new front app for .frontApp
-    let spaceID: UInt64  // from the payload, when it carries one
+    let spaceID: SpaceID?  // from the payload, when it carries one
     let time: Date
     /// Only the window's frame was read and can have changed: one frame of a drag, a resize or a glide.
     var frameOnly = false
@@ -46,12 +47,12 @@ struct WindowEvent {
 // The window table, seeded from WindowServer and kept current by its notifications.
 // Main thread only: SkyLight's callbacks are hopped to the main queue before they touch it.
 final class WindowModel {
-    private(set) var windows: [UInt32: Window] = [:]
+    private(set) var windows: [WindowID: Window] = [:]
     /// When the table was seeded. Windows first seen after it were created while scuttle ran.
     private(set) var seededAt = Date.distantFuture
     private var observers: [(WindowEvent) -> Void] = []
     /// Windows that moved lately, by the full re-read each gets once it has been still for a moment. See `moved`.
-    private var settling: [UInt32: DispatchWorkItem] = [:]
+    private var settling: [WindowID: DispatchWorkItem] = [:]
 
     private let ownPID = getpid()
 
@@ -75,18 +76,18 @@ final class WindowModel {
     // Sanity pass for callers that suspect drift: drops windows that no longer exist,
     // adds any the events missed, refreshes the rest. Publishes what changed.
     func reconcile() {
-        for window in windows.values where !scuttle_window_info(window.id).exists {
+        for window in windows.values where !windowInfo(window.id).exists {
             remove(window.id, kind: .windowDestroy)
         }
-        reconcile(scuttle_all_window_ids().map(\.uint32Value))
+        reconcile(allWindowIDs())
     }
 
     /// The sanity pass for some windows only: adds those the events missed, refreshes the rest and drops those that
     /// no longer exist. Publishes what changed.
-    func reconcile(_ ids: [UInt32]) {
+    func reconcile(_ ids: [WindowID]) {
         for id in ids {
             if windows[id] == nil {
-                add(id, spaceID: 0, kind: .windowCreate)
+                add(id, spaceID: nil, kind: .windowCreate)
             } else {
                 refresh(id, kind: .windowUpdate)
             }
@@ -96,30 +97,33 @@ final class WindowModel {
     private func seed() {
         let now = Date()
         seededAt = now
-        for id in scuttle_all_window_ids().map(\.uint32Value) {
-            if let window = makeWindow(id, spaceID: 0, firstSeen: now) { windows[id] = window }
+        for id in allWindowIDs() {
+            if let window = makeWindow(id, spaceID: nil, firstSeen: now) { windows[id] = window }
         }
         watch()
     }
 
     private func handle(_ event: ScuttleEvent) {
-        let id = event.windowID
+        // Space and front app events carry no window.
+        guard let id = WindowID(nonZero: event.windowID) else {
+            return publish(event.kind, .none, nil, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
+        }
         switch event.kind {
         case .windowCreate:
             // A reused ID from another process is a new window.
             if let old = windows[id], old.pid != event.pid { remove(id, kind: .windowDestroy) }
             if windows[id] == nil {
-                add(id, spaceID: event.spaceID, kind: event.kind, pid: event.pid)
+                add(id, spaceID: SpaceID(nonZero: event.spaceID), kind: event.kind, pid: event.pid)
             } else {
                 refresh(id, kind: event.kind)
             }
         case .windowDestroy:
             // JankyBorders treats 1326 as "left this Space"; the window may still exist elsewhere.
-            if scuttle_window_info(id).exists { refresh(id, kind: event.kind) } else { remove(id, kind: event.kind, pid: event.pid) }
+            if windowInfo(id).exists { refresh(id, kind: event.kind) } else { remove(id, kind: event.kind, pid: event.pid) }
         case .windowClose:
             remove(id, kind: event.kind, pid: event.pid)
         case .spaceChange, .spaceCreated, .spaceDestroyed, .frontApp:
-            publish(event.kind, .none, nil, pid: event.pid, spaceID: event.spaceID)
+            publish(event.kind, .none, nil, pid: event.pid, spaceID: SpaceID(nonZero: event.spaceID))
         case .windowMove where windows[id] != nil, .windowResize where windows[id] != nil:
             reframed(id, kind: event.kind)
         default:
@@ -132,7 +136,7 @@ final class WindowModel {
     }
 
     // `pid` is the raw event's, published when the window is not one the model keeps.
-    private func add(_ id: UInt32, spaceID: UInt64, kind: ScuttleEventKind, pid: pid_t = 0) {
+    private func add(_ id: WindowID, spaceID: SpaceID?, kind: ScuttleEventKind, pid: pid_t = 0) {
         guard let window = makeWindow(id, spaceID: spaceID, firstSeen: Date()) else {
             publish(kind, .none, nil, pid: pid, spaceID: spaceID)
             return
@@ -143,7 +147,7 @@ final class WindowModel {
     }
 
     // `pid` is the raw event's, published when the model did not know the window.
-    private func remove(_ id: UInt32, kind: ScuttleEventKind, pid: pid_t = 0) {
+    private func remove(_ id: WindowID, kind: ScuttleEventKind, pid: pid_t = 0) {
         settling.removeValue(forKey: id)?.cancel()
         guard let window = windows.removeValue(forKey: id) else {
             publish(kind, .none, nil, pid: pid)
@@ -155,14 +159,14 @@ final class WindowModel {
 
     /// Re-reads a known window, its Space included, and publishes it as updated (or removed, if it is gone).
     /// Does nothing for a window the model does not know.
-    func refresh(_ id: UInt32, kind: ScuttleEventKind = .windowUpdate) {
+    func refresh(_ id: WindowID, kind: ScuttleEventKind = .windowUpdate) {
         // Any full read supersedes the one waiting for the window to settle.
         settling.removeValue(forKey: id)?.cancel()
         guard var window = windows[id] else { return }
-        let info = scuttle_window_info(id)
+        let info = windowInfo(id)
         guard info.exists else { return remove(id, kind: kind) }
         apply(info, to: &window)
-        window.spaceID = scuttle_window_space_id(id)
+        window.spaceID = windowSpace(id)
         windows[id] = window
         publish(kind, .updated, window, pid: window.pid)
     }
@@ -170,9 +174,9 @@ final class WindowModel {
     /// A move or a resize comes on every frame of a drag or a glide, so it reads only the frame: one round trip to the
     /// window server where the full read is seven. The full re-read waits until the window has been still for a
     /// moment, for whatever changed along with it, such as its Space when it is dropped on another display.
-    private func reframed(_ id: UInt32, kind: ScuttleEventKind) {
+    private func reframed(_ id: WindowID, kind: ScuttleEventKind) {
         guard var window = windows[id] else { return }
-        let frame = scuttle_window_frame(id)
+        let frame = windowFrame(id)
         guard !frame.isNull else { return refresh(id, kind: kind) }
         window.frame = frame
         windows[id] = window
@@ -184,8 +188,8 @@ final class WindowModel {
     }
 
     // nil for scuttle's own windows, windows that are already gone and child windows.
-    private func makeWindow(_ id: UInt32, spaceID: UInt64, firstSeen: Date) -> Window? {
-        let info = scuttle_window_info(id)
+    private func makeWindow(_ id: WindowID, spaceID: SpaceID?, firstSeen: Date) -> Window? {
+        let info = windowInfo(id)
         guard info.exists, info.pid != 0, info.pid != ownPID, info.parentID == 0 else { return nil }
         let app = NSRunningApplication(processIdentifier: info.pid)
         var window = Window(
@@ -194,7 +198,7 @@ final class WindowModel {
             bundleID: app?.bundleIdentifier
         )
         apply(info, to: &window)
-        window.spaceID = spaceID != 0 ? spaceID : scuttle_window_space_id(id)
+        window.spaceID = spaceID ?? windowSpace(id)
         return window
     }
 
@@ -207,15 +211,15 @@ final class WindowModel {
         window.isMinimized = info.isMinimized
         // Read once: SkyLight leaks a radius that is not a whole number on every read. A window that reported none
         // yet, as it may while it is still being set up, is asked again; a radius of 0 never leaks.
-        if window.cornerRadius == 0 { window.cornerRadius = Int(scuttle_window_corner_radius(window.id)) }
+        if window.cornerRadius == 0 { window.cornerRadius = Int(scuttle_window_corner_radius(window.id.rawValue)) }
     }
 
     private func watch() {
-        let ids = Array(windows.keys)
+        let ids = windows.keys.map(\.rawValue)
         scuttle_events_watch_windows(ids, Int32(ids.count))
     }
 
-    private func publish(_ kind: ScuttleEventKind, _ change: WindowEvent.Change, _ window: Window?, pid: pid_t, spaceID: UInt64 = 0,
+    private func publish(_ kind: ScuttleEventKind, _ change: WindowEvent.Change, _ window: Window?, pid: pid_t, spaceID: SpaceID? = nil,
                          frameOnly: Bool = false) {
         let event = WindowEvent(kind: kind, change: change, window: window, pid: pid, spaceID: spaceID, time: Date(),
                                 frameOnly: frameOnly)

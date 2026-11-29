@@ -1,4 +1,5 @@
 import AppKit
+import ScuttleIDs
 import ScuttlePrivate
 
 // Switching a display's Space with mimi's swipe. Shared by the app, the dispatcher and the activation follower.
@@ -20,13 +21,13 @@ func stamp() -> String {
 /// A switch to or from one of macOS's full-screen Spaces slides (`Coordinator.spaceSlide`) when the two Spaces are
 /// next to each other; any other cuts.
 @discardableResult
-func switchSpace(toSpaceID target: UInt64, on display: Display, landed: (() -> Void)? = nil) -> Bool {
+func switchSpace(toSpaceID target: SpaceID, on display: Display, landed: (() -> Void)? = nil) -> Bool {
     let slide = AppState.shared.coordinator?.spaceSlide(from: display.currentSpaceID, to: target) ?? 0
     return SpaceSwitcher.shared.request(target, on: display.uuid, slide: slide, landed: landed)
 }
 
 /// The Space the display is on, or is switching to while a switch is in flight.
-func targetSpaceID(on display: Display) -> UInt64 {
+func targetSpaceID(on display: Display) -> SpaceID {
     SpaceSwitcher.shared.destination(on: display.uuid) ?? display.currentSpaceID
 }
 
@@ -36,7 +37,7 @@ final class SpaceSwitcher {
     static let shared = SpaceSwitcher()
 
     private struct Request {
-        let target: UInt64
+        let target: SpaceID
         /// Seconds the switch slides for; 0 cuts.
         var slide: Double
         let landed: (() -> Void)?
@@ -45,22 +46,22 @@ final class SpaceSwitcher {
 
     private struct Flight {
         var request: Request?
-        var posted: UInt64?
+        var posted: SpaceID?
         var postedAt: UInt64 = 0
         var dockProcess: pid_t?
         /// When the slide that was posted is over, wherever it left the display.
         var slideOverAt: UInt64?
     }
 
-    private let currentSpace: (String) -> UInt64
+    private let currentSpace: (DisplayID) -> SpaceID
     private let dockProcess: () -> pid_t?
-    private let spaceIDs: (String) -> [UInt64]
-    private let swipe: (Int32, Int32, String) -> Bool
-    private let slide: ((Int32, Int32, String, Double) -> Bool)?
+    private let spaceIDs: (DisplayID) -> [SpaceID]
+    private let swipe: (Int32, Int32, DisplayID) -> Bool
+    private let slide: ((Int32, Int32, DisplayID, Double) -> Bool)?
     private let clock: () -> UInt64
     private let pollAutomatically: Bool
     private let batchMovement: Bool
-    private var flights: [String: Flight] = [:]
+    private var flights: [DisplayID: Flight] = [:]
     private var timer: Timer?
     // Cursor warping pumps the run loop. Neither polls nor reentrant requests may post inside a post.
     private var posting = false
@@ -71,21 +72,21 @@ final class SpaceSwitcher {
     private let slideSettle: UInt64 = 500_000_000
 
     /// Starts and retargets logical requests; intermediate native steps do not announce new targets.
-    var onTarget: ((String, UInt64) -> Void)?
+    var onTarget: ((DisplayID, SpaceID) -> Void)?
     /// Logical completion, including give-up. Outstanding native movement remains owned after give-up.
-    var onSettled: ((String) -> Void)?
+    var onSettled: ((DisplayID) -> Void)?
 
-    init(currentSpace: @escaping (String) -> UInt64 = { scuttle_current_space_id($0 as CFString) },
-         spaceIDs: @escaping (String) -> [UInt64] = { uuid in
-             scuttle_displays().first { $0.uuid == uuid }?.spaces.map(\.spaceID) ?? []
+    init(currentSpace: @escaping (DisplayID) -> SpaceID = { shownSpace(onDisplay: $0) },
+         spaceIDs: @escaping (DisplayID) -> [SpaceID] = { uuid in
+             scuttle_displays().first { $0.uuid == uuid.rawValue }?.spaces.map { SpaceID($0.spaceID) } ?? []
          },
-         swipe: @escaping (Int32, Int32, String) -> Bool = { from, to, uuid in
+         swipe: @escaping (Int32, Int32, DisplayID) -> Bool = { from, to, uuid in
              noteOwnSwitch()
-             return scuttle_switch_to_space_index(from, to, uuid as CFString)
+             return scuttle_switch_to_space_index(from, to, uuid.rawValue as CFString)
          },
-         slide: ((Int32, Int32, String, Double) -> Bool)? = !scuttle_can_slide_spaces() ? nil : { from, to, uuid, seconds in
+         slide: ((Int32, Int32, DisplayID, Double) -> Bool)? = !scuttle_can_slide_spaces() ? nil : { from, to, uuid, seconds in
              noteOwnSwitch()
-             return scuttle_slide_to_space_index(from, to, uuid as CFString, seconds)
+             return scuttle_slide_to_space_index(from, to, uuid.rawValue as CFString, seconds)
          },
          clock: @escaping () -> UInt64 = uptime, pollAutomatically: Bool = true,
          batchMovement: Bool = scuttle_can_batch_space_swipes(),
@@ -103,18 +104,18 @@ final class SpaceSwitcher {
     }
 
     /// The logical target; nil after give-up so workspace hooks can settle the failed request.
-    func target(on uuid: String) -> UInt64? { flights[uuid]?.request?.target }
+    func target(on uuid: DisplayID) -> SpaceID? { flights[uuid]?.request?.target }
 
     /// Where the display is still headed, including a late native landing after logical give-up.
     /// Command resolution must not mistake the currently observed Space for a settled destination.
-    func destination(on uuid: String) -> UInt64? { target(on: uuid) ?? flights[uuid]?.posted }
+    func destination(on uuid: DisplayID) -> SpaceID? { target(on: uuid) ?? flights[uuid]?.posted }
 
     /// Includes unacknowledged native movement whose logical request has timed out.
     var switching: Bool { !flights.isEmpty }
 
     /// `slide`: the seconds to slide to the Space for, where slides can be made and it is the next one along; 0 cuts
     /// to the Space.
-    func request(_ target: UInt64, on uuid: String, slide: Double = 0, landed: (() -> Void)? = nil) -> Bool {
+    func request(_ target: SpaceID, on uuid: DisplayID, slide: Double = 0, landed: (() -> Void)? = nil) -> Bool {
         let previous = flights[uuid]?.request?.target
         if flights[uuid] == nil {
             guard currentSpace(uuid) != target else { return false }
@@ -127,7 +128,7 @@ final class SpaceSwitcher {
         return true
     }
 
-    private func post(on uuid: String) {
+    private func post(on uuid: DisplayID) {
         guard var flight = flights[uuid], flight.posted == nil, let request = flight.request else { return }
         let spaces = spaceIDs(uuid)
         let current = currentSpace(uuid)
@@ -201,7 +202,7 @@ final class SpaceSwitcher {
         }
     }
 
-    private func finish(_ uuid: String, _ message: String, landed: Bool = false) {
+    private func finish(_ uuid: DisplayID, _ message: String, landed: Bool = false) {
         guard let flight = flights.removeValue(forKey: uuid) else { return }
         print("\(stamp()) \(message)")
         fflush(stdout)

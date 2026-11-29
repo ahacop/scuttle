@@ -52,9 +52,9 @@ func runDoctor(_ args: [String]) -> Int32 {
     // Where the workspaces go with the displays connected now.
     let connected = scuttle_displays()
     let displays = connected.map { d in
-        PlanDisplay(uuid: d.uuid, monitor: Monitor(name: screen(of: d.displayID)?.localizedName ?? "",
+        PlanDisplay(uuid: DisplayID(d.uuid), monitor: Monitor(name: screen(of: d.displayID)?.localizedName ?? "",
                                                    isMain: CGDisplayIsMain(d.displayID) != 0, count: connected.count),
-                    spaces: d.spaces.filter(\.isUser).map(\.spaceID), current: d.currentSpaceID)
+                    spaces: d.spaces.filter(\.isUser).map { SpaceID($0.spaceID) }, current: SpaceID(d.currentSpaceID))
     }
     let homes = WorkspacePlan(config).homes(displays)
     for (i, display) in displays.enumerated() {
@@ -79,7 +79,7 @@ func runDoctor(_ args: [String]) -> Int32 {
 }
 
 /// Missing desktops need user action only when the app cannot create them.
-func desktopCapacityStatus(label: String, spaces: Int, workspaces: [Int], managesSpaces: Bool) -> (error: Bool, message: String) {
+func desktopCapacityStatus(label: String, spaces: Int, workspaces: [WorkspaceNumber], managesSpaces: Bool) -> (error: Bool, message: String) {
     let available = "\(spaces) Space\(spaces == 1 ? "" : "s")"
     let required = "workspace\(workspaces.count == 1 ? "" : "s") \(workspaces.map(String.init).joined(separator: ", "))"
     if !managesSpaces, spaces < workspaces.count {

@@ -1,18 +1,20 @@
+import ScuttleIDs
+
 // Workspace hook bookkeeping, shared by native switches and numbering announcements. A renumber is a
 // change even when the visible number stays the same; it must not produce a second hook when it differs.
 struct WorkspaceHookState {
-    var workspaces: [String: String] = [:]
-    private var pendingChanges: Set<String> = []
+    var workspaces: [DisplayID: String] = [:]
+    private var pendingChanges: Set<DisplayID> = []
 
-    init(workspaces: [String: String] = [:]) {
+    init(workspaces: [DisplayID: String] = [:]) {
         self.workspaces = workspaces
     }
 
     /// Contents changed or a switch finished; both owe a refresh even if the visible number is unchanged.
-    mutating func invalidate(_ displays: Set<String>) { pendingChanges.formUnion(displays) }
+    mutating func invalidate(_ displays: Set<DisplayID>) { pendingChanges.formUnion(displays) }
 
     /// Returns the previous number once all operations affecting this display have settled.
-    mutating func update(_ uuid: String, to new: String, stable: Bool) -> String? {
+    mutating func update(_ uuid: DisplayID, to new: String, stable: Bool) -> String? {
         guard let old = workspaces[uuid] else {
             workspaces[uuid] = new
             pendingChanges.remove(uuid)

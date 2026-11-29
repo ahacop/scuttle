@@ -6,7 +6,7 @@ import Testing
 func workspace(_ n: Int, bounds: CGRect = CGRect(x: 0, y: 0, width: 1000, height: 600),
                gaps: Gaps = .zero) -> Workspace {
     var ws = Workspace(bounds: bounds, gaps: gaps)
-    for id in 0..<n { ws.insert(WindowID(id + 1)) }
+    for id in 0..<n { ws.insert(WindowID(UInt32(id + 1))) }
     return ws
 }
 

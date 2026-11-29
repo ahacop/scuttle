@@ -91,8 +91,8 @@ struct AnimationSmoothnessTests {
             animator.animate(1, from: starts, to: targets, pids: pids(starts)) {}
             let before = recorder.steps.count
             let tracks = tracks(Array(run(animator, recorder).dropFirst(before)), from: starts)
-            for id in 1..<WindowID(from.count) {
-                let gaps = zip(tracks[id]!, tracks[id + 1]!).map { $1.minX - $0.maxX }
+            for id in 1..<from.count {
+                let gaps = zip(tracks[WindowID(id)]!, tracks[WindowID(id + 1)]!).map { $1.minX - $0.maxX }
                 // Each edge is rounded to a point on its own, so a gap can be off by one.
                 #expect(gaps.allSatisfy { abs($0 - 10) <= 1 }, "\(from) to \(to), columns \(id) and \(id + 1): \(gaps)")
             }

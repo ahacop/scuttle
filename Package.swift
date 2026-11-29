@@ -18,9 +18,15 @@ let package = Package(
                 .linkedFramework("AppKit"),
             ]
         ),
+        // The id types every other target shares. Nothing else lives here.
+        .target(
+            name: "ScuttleIDs",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         // Pure layout engine: trees, rectangles, no AppKit. Fully unit tested.
         .target(
             name: "ScuttleLayout",
+            dependencies: ["ScuttleIDs"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
@@ -42,7 +48,7 @@ let package = Package(
         // Config types and TOML loading. No AppKit; Carbon.HIToolbox for the key codes only. Unit tested.
         .target(
             name: "ScuttleConfig",
-            dependencies: [.product(name: "TOMLDecoder", package: "TOMLDecoder")],
+            dependencies: ["ScuttleIDs", .product(name: "TOMLDecoder", package: "TOMLDecoder")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
@@ -64,7 +70,7 @@ let package = Package(
         .executableTarget(
             name: "scuttle",
             dependencies: [
-                "ScuttlePrivate", "ScuttleLayout", "ScuttleConfig", "ScuttleCommands", "ScuttleSocket",
+                "ScuttlePrivate", "ScuttleIDs", "ScuttleLayout", "ScuttleConfig", "ScuttleCommands", "ScuttleSocket",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)],
@@ -73,7 +79,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScuttleAppTests",
-            dependencies: ["scuttle", "ScuttleConfig", "ScuttlePrivate"],
+            dependencies: ["scuttle", "ScuttleIDs", "ScuttleConfig", "ScuttlePrivate"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

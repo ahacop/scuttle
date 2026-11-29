@@ -22,16 +22,16 @@ enum Dispatcher {
         switch command {
         case .targetWindow(let id, let command):
             guard windowList().contains(where: { $0.id == id }),
-                  !scuttle_window_info(id).isMinimized,
+                  !windowInfo(id).isMinimized,
                   AppState.shared.coordinator?.isFloating(id) != nil,
-                  AppState.shared.numbers.number(of: scuttle_window_space_id(id)) != nil else {
+                  AppState.shared.numbers.number(of: windowSpace(id)) != nil else {
                 return .error("window \(id) is not a managed window on a numbered workspace; see `scuttle list-windows --all`")
             }
             // Only an explicit ID changes relative workspace semantics. Rules already supply an implicit
             // window override and retain their focused-display targets.
             if case .moveWindowToWorkspace(let target, let follow) = command {
                 do {
-                    let n = try resolve(target, relativeTo: scuttle_window_space_id(id))
+                    let n = try resolve(target, relativeTo: windowSpace(id))
                     return run(.moveWindowToWorkspace(.number(n), follow: follow), window: id, env: env)
                 } catch {
                     return error.reply
@@ -106,13 +106,13 @@ enum Dispatcher {
 
     /// Relative targets step from an explicitly selected window's Space, or from the focused display's current or
     /// pending workspace so rapid requests add up. Neither wraps nor crosses displays.
-    private static func resolve(_ target: WorkspaceTarget, relativeTo space: UInt64? = nil) throws(Refusal) -> Int {
+    private static func resolve(_ target: WorkspaceTarget, relativeTo space: SpaceID? = nil) throws(Refusal) -> WorkspaceNumber {
         let model = AppState.shared.displays
         let numbers = AppState.shared.numbers
         model.reconcile()
         switch target {
         case .number(let n):
-            guard (1...numbers.count).contains(n) else { throw Refusal("no workspace \(n), there are \(numbers.count)") }
+            guard (1...numbers.count).contains(n.rawValue) else { throw Refusal("no workspace \(n), there are \(numbers.count)") }
             return n
         case .prev, .next:
             let display = space.flatMap { model.display(containingSpace: $0) } ?? model.focusedDisplay()
@@ -137,7 +137,7 @@ enum Dispatcher {
 
     /// Puts workspace `n` on screen on its display and gives that display focus. `landed` runs once it shows, in
     /// place of focusing the workspace's window.
-    private static func show(_ n: Int, landed: (() -> Void)? = nil) -> Reply {
+    private static func show(_ n: WorkspaceNumber, landed: (() -> Void)? = nil) -> Reply {
         let model = AppState.shared.displays
         guard let space = AppState.shared.numbers.space(of: n), let display = model.display(containingSpace: space) else {
             return .error("workspace \(n) has no Space; see `scuttle doctor`")
@@ -151,7 +151,7 @@ enum Dispatcher {
         let arrive = landed ?? {
             model.reconcile()
             guard let shown = model.displays.first(where: { $0.uuid == display.uuid }) else { return }
-            if !elsewhere, scuttle_window_space_id(frontWindowID()) == shown.currentSpaceID { return }
+            if !elsewhere, frontWindowID().flatMap(windowSpace) == shown.currentSpaceID { return }
             _ = focus(shown, window: AppState.shared.coordinator?.workspace(on: shown)?.focused)
         }
         if showing {
@@ -162,8 +162,9 @@ enum Dispatcher {
         return .ok("workspace \(n)")
     }
 
-    private static func moveWindowToWorkspace(_ target: WorkspaceTarget, follow: Bool, window wid: WindowID) -> Reply {
-        let n: Int
+    private static func moveWindowToWorkspace(_ target: WorkspaceTarget, follow: Bool, window wid: WindowID?) -> Reply {
+        guard let wid else { return .error("no focused window") }
+        let n: WorkspaceNumber
         do {
             n = try resolve(target)
         } catch {
@@ -196,8 +197,7 @@ enum Dispatcher {
     /// Floats or tiles the window: the one of `names` after the one that describes it now (see `nextLayout`).
     private static func layout(_ names: [LayoutName], window: WindowID?) -> Reply {
         guard let coordinator = AppState.shared.coordinator else { return .error("tiling is not running") }
-        let id = window ?? coordinator.focusedWindow
-        guard let floating = coordinator.isFloating(id) else { return .error("layout: no window scuttle manages is focused") }
+        guard let id = window ?? coordinator.focusedWindow, let floating = coordinator.isFloating(id) else { return .error("layout: no window scuttle manages is focused") }
         let name = nextLayout(in: names, current: [floating ? .floating : .tiling])
         coordinator.setFloating(id, name == .floating)
         return .ok("layout \(name.rawValue)")
@@ -207,10 +207,10 @@ enum Dispatcher {
 
     /// Moves a window to the current Space of the next or previous display (wrapping around), into that
     /// Space's workspace. A floating window keeps its offset from the display's corner. Untested with two displays.
-    private static func moveWindowToDisplay(_ target: DisplayTarget, follow: Bool, window wid: WindowID) -> Reply {
+    private static func moveWindowToDisplay(_ target: DisplayTarget, follow: Bool, window wid: WindowID?) -> Reply {
         let model = AppState.shared.displays
         model.reconcile()
-        guard wid != 0, let from = model.display(ofWindow: wid) else { return .error("no focused window") }
+        guard let wid, let from = model.display(ofWindow: wid) else { return .error("no focused window") }
         let displays = model.displays
         guard displays.count > 1, let i = displays.firstIndex(of: from) else { return .error("no other display") }
         let n = (i + (target == .next ? 1 : -1) + displays.count) % displays.count
@@ -235,15 +235,14 @@ enum Dispatcher {
     /// Moves a window to a Space on display `to` and tells the coordinator. Only a focused window needs a
     /// focus handoff on the Space left behind, and only when not following it. Nil lets the caller finish
     /// --follow, even when already there; otherwise returns the reply to answer.
-    private static func relocate(_ wid: WindowID, to space: UInt64, on to: Display, destination: String,
+    private static func relocate(_ wid: WindowID, to space: SpaceID, on to: Display, destination: String,
                                  follow: Bool) -> Reply? {
-        guard wid != 0 else { return .error("no focused window") }
-        let source = scuttle_window_space_id(wid)
+        let source = windowSpace(wid)
         if source == space {
             // Let the caller perform --follow even when no move is needed.
             return follow ? nil : .ok("window \(wid) is already on \(destination)")
         }
-        let refocusFrom: UInt64? = !follow && wid == AppState.shared.coordinator?.focusedWindow ? source : nil
+        let refocusFrom: SpaceID? = !follow && wid == AppState.shared.coordinator?.focusedWindow ? source : nil
         let from = AppState.shared.displays.display(ofWindow: wid)
         if let error = move(wid, to: space, arriving: destination) { return error }
         if let from { keepOffset(of: wid, from: from, to: to) }
@@ -256,7 +255,7 @@ enum Dispatcher {
     private static func keepOffset(of wid: WindowID, from: Display, to: Display) {
         guard from.uuid != to.uuid, AppState.shared.coordinator?.isFloating(wid) != false,
               let pid = windowPID(wid), let element = axWindow(pid: pid, wid: wid, timeout: FrameApplier.timeout) else { return }
-        let frame = scuttle_window_info(wid).frame
+        let frame = windowInfo(wid).frame
         var origin = CGPoint(x: to.frame.minX + max(0, frame.minX - from.frame.minX),
                              y: to.frame.minY + max(0, frame.minY - from.frame.minY))
         AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
@@ -264,10 +263,9 @@ enum Dispatcher {
 
     /// Moves a window to a Space and waits for it to arrive: the bridged move is asynchronous, and callers
     /// act on the window's new place. Nil on success, else the error to answer.
-    private static func move(_ wid: WindowID, to space: UInt64, arriving destination: String) -> Reply? {
-        var ids = [wid]
-        guard scuttle_move_windows_to_space(&ids, 1, space) else { return .error("move failed") }
-        guard waitUntil(0.5, { scuttle_window_space_id(wid) == space }) else {
+    private static func move(_ wid: WindowID, to space: SpaceID, arriving destination: String) -> Reply? {
+        guard moveWindows([wid], to: space) else { return .error("move failed") }
+        guard waitUntil(0.5, { windowSpace(wid) == space }) else {
             return .error("window \(wid) did not arrive on \(destination)")
         }
         return nil

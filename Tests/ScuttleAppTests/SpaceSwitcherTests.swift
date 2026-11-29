@@ -1,3 +1,4 @@
+import ScuttleIDs
 import Foundation
 import Testing
 @testable import scuttle
@@ -5,13 +6,13 @@ import Testing
 struct SpaceSwitcherTests {
     private final class World {
         var now: UInt64 = 0
-        var current: [String: UInt64] = ["A": 1, "B": 101]
+        var current: [DisplayID: SpaceID] = ["A": 1, "B": 101]
         // Noncontiguous IDs include a full-screen Space between ordinary desktops.
-        var spaces: [String: [UInt64]] = ["A": [1, 13, 99, 15, 16, 17], "B": [101, 113, 114]]
+        var spaces: [DisplayID: [SpaceID]] = ["A": [1, 13, 99, 15, 16, 17], "B": [101, 113, 114]]
         var posts: [String] = []
         var slides: [String] = []
-        var settlements: [String] = []
-        var targets: [UInt64] = []
+        var settlements: [DisplayID] = []
+        var targets: [SpaceID] = []
         var duringPost: (() -> Void)?
         var ok = true
         let batches: Bool
@@ -36,7 +37,7 @@ struct SpaceSwitcherTests {
             switcher.onSettled = { [unowned self] in settlements.append($0) }
             switcher.onTarget = { [unowned self] _, target in targets.append(target) }
         }
-        func observe(_ id: UInt64, on uuid: String = "A") {
+        func observe(_ id: SpaceID, on uuid: DisplayID = "A") {
             current[uuid] = id
             switcher.poll()
         }
@@ -164,7 +165,7 @@ struct SpaceSwitcherTests {
         var latestArrivals = 0
         _ = w.switcher.request(1, on: "A", landed: { obsoleteArrival = true })
         _ = w.switcher.request(1, on: "A", landed: { latestArrivals += 1 })
-        for id: UInt64 in [16, 15, 99, 13, 1] { w.observe(id) }
+        for id: SpaceID in [16, 15, 99, 13, 1] { w.observe(id) }
         #expect(w.posts == ["A:6->5", "A:5->4", "A:4->3", "A:3->2", "A:2->1"])
         #expect(w.targets == [1])
         #expect(!obsoleteArrival)
@@ -175,7 +176,7 @@ struct SpaceSwitcherTests {
         let w = World()
         var arrived = false
         _ = w.switcher.request(15, on: "A", landed: { arrived = true })
-        for id: UInt64 in [13, 99, 15] {
+        for id: SpaceID in [13, 99, 15] {
             w.now += 1_500_000_000
             w.observe(id)
         }

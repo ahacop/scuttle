@@ -25,14 +25,14 @@ final class BorderTracker: NSObject {
     }
 
     private let lock = NSLock()
-    private var entries: [UInt32: Entry] = [:]
+    private var entries: [WindowID: Entry] = [:]
     private var link: CADisplayLink?
 
     /// Whether any border is tracked now.
     var isTracking: Bool { lock.withLock { !entries.isEmpty } }
 
     /// Whether the tracker owns the window's border now.
-    func owns(_ id: UInt32) -> Bool { lock.withLock { entries[id] != nil } }
+    func owns(_ id: WindowID) -> Bool { lock.withLock { entries[id] != nil } }
 
     /// Takes over a border the main thread has just drawn around `window`. Main thread.
     func add(_ border: BorderWindow, for window: Window, color: ScuttleConfig.Color, config: Borders) {
@@ -41,7 +41,7 @@ final class BorderTracker: NSObject {
     }
 
     /// A tracked border's new colour or settings, drawn on the next frame.
-    func restyle(_ id: UInt32, color: ScuttleConfig.Color, config: Borders) {
+    func restyle(_ id: WindowID, color: ScuttleConfig.Color, config: Borders) {
         lock.withLock {
             // Window events call this every frame while a window moves; only a real change is worth a redraw.
             guard let entry = entries[id], entry.color != color || entry.config != config else { return }
@@ -53,7 +53,7 @@ final class BorderTracker: NSObject {
 
     /// Gives a border back. Waits for a tick drawing it to finish, so the caller owns it on return. Main thread.
     @discardableResult
-    func remove(_ id: UInt32) -> BorderWindow? {
+    func remove(_ id: WindowID) -> BorderWindow? {
         lock.withLock { entries.removeValue(forKey: id)?.border }
     }
 
@@ -127,10 +127,10 @@ final class BorderTracker: NSObject {
     /// Asked window by window, as the model asks on every move event. One CGWindowList call for them all first
     /// waits for the connection's last transaction, which is the commit that moved the borders a frame ago: it took
     /// 6 ms of every frame on the main thread, nine tenths of a tick (`sample`, issue 25).
-    private static func frames(of ids: [UInt32]) -> [UInt32: CGRect] {
-        var frames: [UInt32: CGRect] = [:]
+    private static func frames(of ids: [WindowID]) -> [WindowID: CGRect] {
+        var frames: [WindowID: CGRect] = [:]
         for id in ids {
-            let frame = scuttle_window_frame(id)
+            let frame = windowFrame(id)
             if !frame.isNull { frames[id] = frame }
         }
         return frames

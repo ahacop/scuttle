@@ -30,14 +30,14 @@ final class Coordinator {
     private lazy var animator = Animator(applier: applier)
     private var borders: BorderManager?
     func isBorderWindow(_ id: WindowID) -> Bool { borders?.isBorder(id) ?? false }
-    var workspaces: [UInt64: Workspace] = [:]
+    var workspaces: [SpaceID: Workspace] = [:]
     /// Every window the coordinator has taken note of, classified or not. See TrackedWindow.swift.
     var tracked: [WindowID: TrackedWindow] = [:]
-    var enqueueWindowRule: (Command, UInt32) -> Void = enqueueRule
+    var enqueueWindowRule: (Command, WindowID) -> Void = enqueueRule
     let windowFacts: WindowFactsCache
     var layouts = PendingLayouts()
     /// Counts overlapping full writes so an older completion cannot expose a newer pass's events.
-    private var applying: [UInt64: Int] = [:]
+    private var applying: [SpaceID: Int] = [:]
     /// The tiled window being dragged with the mouse, until the button is released, and its tile when the drag
     /// began: a tile that changes during the drag must not make the drop look like a resize. See Drag.swift.
     var drag: (id: WindowID, start: CGRect)?
@@ -46,9 +46,9 @@ final class Coordinator {
     lazy var placeholders = DragPlaceholders()
     /// Called when the focused window changes.
     var onFocusChange: (() -> Void)?
-    private(set) var lastFocused: WindowID = 0
+    private(set) var lastFocused: WindowID?
     /// The focused display just before `lastFocused` took focus.
-    private(set) var displayBeforeFocus: String?
+    private(set) var displayBeforeFocus: DisplayID?
     /// A window scuttle just focused, and until when focus reads that disagree are taken as stale.
     private var focusing: (id: WindowID, until: Date)?
     /// A focus loss to no window remains attributable until another window or user input supersedes it.
@@ -62,7 +62,7 @@ final class Coordinator {
     /// Workspaces to place without gliding the next time they are applied: after displays come or go, apps have
     /// moved the windows of Spaces that were not on screen to frames of their own, and a glide from there
     /// would only show the mess.
-    private var snap: Set<UInt64> = []
+    private var snap: Set<SpaceID> = []
     /// While set, `flush` leaves the workspaces for later. See `spacesShown`.
     private var holding = false
 
@@ -210,7 +210,7 @@ final class Coordinator {
         let eligible = dragging == nil && !animator.isAnimating(id) && applying[key, default: 0] == 0
             && !CGEventSource.buttonState(.combinedSessionState, button: .left)
         guard eligible, isVisible(key), let tile = workspaces[key]?.layout().frames[id] else { return }
-        let resting = animator.isResting(id, at: scuttle_window_info(id).frame, for: tile)
+        let resting = animator.isResting(id, at: windowInfo(id).frame, for: tile)
         if tracked[id]?.frameRecovery.shouldReapply(tile: tile, resting: resting, eligible: eligible) == true {
             layouts.dirty.insert(key)
             snap.insert(key)
@@ -252,7 +252,7 @@ final class Coordinator {
         let wasHolding = holding
         holding = true
         for key in shown {
-            let here = scuttle_space_window_ids(key, false).map(\.uint32Value)
+            let here = spaceWindows(key, includingMinimized: false)
             // A minimized/hidden window can still have the right model Space but no tile. Re-read it on arrival.
             let stale = here.filter { id in tracked[id].map { $0.stage.isFloating == true || $0.stage.space == key } != true }
                 + (workspaces[key]?.windows ?? []).filter { !here.contains($0) }
@@ -266,7 +266,7 @@ final class Coordinator {
             guard var workspace = workspaces[key] else { continue }
             setSizeLimits(&workspace)
             let resting = workspace.layout().frames.allSatisfy { id, tile in
-                animator.isResting(id, at: scuttle_window_info(id).frame, for: tile)
+                animator.isResting(id, at: windowInfo(id).frame, for: tile)
             }
             if layouts.dirty.contains(key) || !resting {
                 layouts.dirty.insert(key)
@@ -314,7 +314,7 @@ final class Coordinator {
 
     /// Carries a Space's workspace to another Space, before its windows are moved there, so they arrive in the layout
     /// they had. Kept when the other Space already has a workspace with windows.
-    func moveTree(from: UInt64, to: UInt64) {
+    func moveTree(from: SpaceID, to: SpaceID) {
         guard from != to, let display = displays.display(containingSpace: to), workspaces[to]?.windows.isEmpty != false,
               var workspace = workspaces.removeValue(forKey: from) else { return }
         workspace.bounds = area(of: display)
@@ -345,24 +345,24 @@ final class Coordinator {
     }
 
     /// The settings of the Space's workspace, by its current number, on the display it is on now.
-    func settings(for space: UInt64) -> WorkspaceSettings {
+    func settings(for space: SpaceID) -> WorkspaceSettings {
         config.settings(forWorkspace: AppState.shared.numbers.number(of: space),
                         on: displays.display(containingSpace: space).map(displays.monitor))
     }
 
     /// The fullscreen share follows the Space's current workspace number and display.
-    private func fullscreenWidth(for space: UInt64) -> Double {
+    private func fullscreenWidth(for space: SpaceID) -> Double {
         config.fullscreenWidth(forWorkspace: AppState.shared.numbers.number(of: space),
                                on: displays.display(containingSpace: space).map(displays.monitor))
     }
 
-    private func loneWindowWidth(for space: UInt64) -> Double {
+    private func loneWindowWidth(for space: SpaceID) -> Double {
         config.loneWindowWidth(forWorkspace: AppState.shared.numbers.number(of: space),
                                on: displays.display(containingSpace: space).map(displays.monitor))
     }
 
     /// The Space of the workspace the window has a column in, nil for a window that is not tiled now.
-    func tiledSpace(of id: WindowID) -> UInt64? { tracked[id]?.stage.space }
+    func tiledSpace(of id: WindowID) -> SpaceID? { tracked[id]?.stage.space }
 
     /// Whether the window has been classified: scuttle tiles it or has decided to let it float.
     func isManaged(_ id: WindowID) -> Bool { tracked[id]?.stage.isClassified ?? false }
@@ -428,10 +428,10 @@ final class Coordinator {
         edit(space) { $0.remove(id) }
     }
 
-    /// The front app's frontmost document window on a current Space.
-    var focusedWindow: WindowID { scuttle_border_focused_window() }
+    /// The front app's frontmost document window on a current Space, if there is one.
+    var focusedWindow: WindowID? { frontDocumentWindow() }
 
-    private var focusOwner: WindowID {
+    private var focusOwner: WindowID? {
         if let focusing, Date() < focusing.until { return focusing.id }
         return lastFocused
     }
@@ -454,19 +454,19 @@ final class Coordinator {
             displayBeforeFocus = displays.focusedDisplay(window: lastFocused)?.uuid
             if !deferring {
                 let input = RefocusInput.current
-                let previous = scuttle_window_info(lastFocused)
+                let previous = lastFocused.map(windowInfo)
                 focusDeparture.changed(from: lastFocused, to: id, input: input,
-                                       departed: !previous.exists || previous.isMinimized)
+                                       departed: previous.map { !$0.exists || $0.isMinimized } ?? true)
                 if let refocus, !refocus.allows(keyboard: keyboardWindow(), input: input) { clearRefocus() }
             }
             lastFocused = id
             // Only a window takes focus from a display focused without one, not an app with no window here.
-            if id != 0 { displays.focusOverride = nil }
+            if id != nil { displays.focusOverride = nil }
             onFocusChange?()
         }
         if deferring { return }
         focusing = nil
-        guard let key = tiledSpace(of: id), workspaces[key]?.focused != id else { return }
+        guard let id, let key = tiledSpace(of: id), workspaces[key]?.focused != id else { return }
         edit(key) { $0.focus(id) }
     }
 
@@ -481,7 +481,7 @@ final class Coordinator {
         let current = RefocusInput.current
         guard let stage = tracked[window.id]?.stage, stage.isClassified,
               focusDeparture.hadFocus(window.id, focused: focusOwner, input: current),
-              let space = stage.space ?? (window.spaceID != 0 ? window.spaceID : nil)
+              let space = stage.space ?? window.spaceID
                 ?? displays.display(containing: window.frame)?.currentSpaceID else { return nil }
         return FocusRepair(leaving: RefocusWindow(id: window.id, pid: window.pid, space: space,
                                                   display: displays.display(containingSpace: space)?.uuid), removed: removed, input: current)
@@ -500,9 +500,14 @@ final class Coordinator {
     }
 
     private func keyboardWindow() -> RefocusWindow? {
-        guard let id = keyboardWindowID() else { return nil }
-        let space = scuttle_window_space_id(id)
-        return RefocusWindow(id: id, pid: scuttle_window_info(id).pid, space: space,
+        let id: WindowID
+        switch keyWindow() {
+        case .unknown: return nil
+        case .none: return RefocusWindow(id: nil, pid: 0, space: nil, display: nil)
+        case .window(let window): id = window
+        }
+        let space = windowSpace(id)
+        return RefocusWindow(id: id, pid: windowInfo(id).pid, space: space,
                              display: isVisible(space) ? displays.display(containingSpace: space)?.uuid : nil)
     }
 
@@ -511,8 +516,7 @@ final class Coordinator {
     /// window, a focus command or display/Space change invalidates it; this is not a delayed focus command.
     private func scheduleRefocus(_ request: FocusRepair) {
         clearRefocus()
-        let id = request.leaving.id, space = request.leaving.space
-        guard dragging == nil, !CGEventSource.buttonState(.combinedSessionState, button: .left),
+        guard let id = request.leaving.id, let space = request.leaving.space, dragging == nil, !CGEventSource.buttonState(.combinedSessionState, button: .left),
               let successor = workspaces[space]?.focused, successor != id else { return }
         refocus = request
         let check = DispatchWorkItem { [weak self] in
@@ -535,12 +539,11 @@ final class Coordinator {
     }
 
     /// The workspace of a user Space, numbered or not, created on first use. Nil for full-screen Spaces.
-    private func key(of window: Window) -> UInt64? {
-        guard let display = displays.display(containingSpace: window.spaceID),
-              display.userSpaces.contains(window.spaceID) else { return nil }
-        let settings = settings(for: window.spaceID)
+    private func key(of window: Window) -> SpaceID? {
+        guard let key = window.spaceID, let display = displays.display(containingSpace: key),
+              display.userSpaces.contains(key) else { return nil }
+        let settings = settings(for: key)
         guard settings.tiling else { return nil }
-        let key = window.spaceID
         if workspaces[key] == nil {
             workspaces[key] = Workspace(bounds: area(of: display), gaps: gaps(on: display))
             workspaces[key]!.columnWidth = config.scrolling.columnWidth
@@ -554,7 +557,7 @@ final class Coordinator {
 
     /// Runs `change` on a workspace and marks it dirty if its layout changed. Returns what `change` returned.
     @discardableResult
-    func edit<T>(_ key: UInt64, _ change: (inout Workspace) -> T) -> T? {
+    func edit<T>(_ key: SpaceID, _ change: (inout Workspace) -> T) -> T? {
         guard var workspace = workspaces[key] else { return nil }
         let before = workspace.layout()
         let result = change(&workspace)
@@ -574,7 +577,7 @@ final class Coordinator {
     }
 
     /// Whether the Space is a display's current one.
-    func isVisible(_ space: UInt64) -> Bool {
+    func isVisible(_ space: SpaceID?) -> Bool {
         displays.displays.contains { $0.currentSpaceID == space }
     }
 
@@ -584,7 +587,7 @@ final class Coordinator {
     /// Nothing is activated: the workspace follows macOS's focus (`syncFocus`) and commands that choose a window
     /// focus it themselves, so a pass, which may have started before the latest focus change, must not.
     /// Minimum sizes found in a pass are laid out around all at once, when that moves anything.
-    private func apply(_ key: UInt64) {
+    private func apply(_ key: SpaceID) {
         guard var workspace = workspaces[key] else { return }
         setSizeLimits(&workspace)
         workspaces[key] = workspace
@@ -662,8 +665,8 @@ final class Coordinator {
     /// `scuttle_window_size_limits`.
     static func declaredSizeLimits(of ids: [WindowID]) -> [WindowID: (minimum: CGSize, maximum: CGSize)] {
         var limits: [WindowID: (minimum: CGSize, maximum: CGSize)] = [:]
-        for (id, values) in scuttle_window_size_limits(ids.map { NSNumber(value: $0) }) where values.count == 4 {
-            limits[id.uint32Value] = (CGSize(width: values[0].doubleValue, height: values[1].doubleValue),
+        for (id, values) in scuttle_window_size_limits(ids.map { NSNumber(value: $0.rawValue) }) where values.count == 4 {
+            limits[WindowID(id.uint32Value)] = (CGSize(width: values[0].doubleValue, height: values[1].doubleValue),
                                       CGSize(width: values[2].doubleValue, height: values[3].doubleValue))
         }
         return limits

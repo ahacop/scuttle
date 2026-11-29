@@ -1,3 +1,5 @@
+import ScuttleLayout
+
 // The list-* queries: their flags and format variables, named after AeroSpace's (MIT,
 // github.com/nikitabobko/AeroSpace). Workspaces are numbered across displays, as AeroSpace names them.
 
@@ -10,7 +12,7 @@ public enum MonitorSpec: Equatable, Sendable {
 /// A workspace filter: the focused display's current workspace, every display's current one, or a number.
 public enum WorkspaceSpec: Equatable, Sendable {
     case focused, visible
-    case number(Int)
+    case number(WorkspaceNumber)
 }
 
 public struct WorkspaceQuery: Equatable, Sendable {
@@ -74,7 +76,7 @@ public struct WindowQuery: Equatable, Sendable {
                     guard let n = Int(word), n >= 1 else {
                         throw CommandError(input: word, message: "--workspace takes focused, visible or a number, not '\(word)'")
                     }
-                    return .number(n)
+                    return .number(WorkspaceNumber(n))
                 }
             }
             case "--app-bundle-id", "--app-id": appBundleID = try flags.value(flag)

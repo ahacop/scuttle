@@ -4,25 +4,25 @@ import ScuttleConfig
 // workspace number means; a plan step moving its windows to a new Space must keep their recorded homes.
 class WorkspaceNumbering {
     /// Workspace number to native Space ID.
-    var binding: [Int: UInt64] = [:]
+    var binding: [WorkspaceNumber: SpaceID] = [:]
     /// Window homes while the displays were settled, plus the sample awaiting a second settled tick.
-    var homes: [UInt32: Int] = [:]
-    var pendingHomes: [UInt32: Int]?
+    var homes: [WindowID: WorkspaceNumber] = [:]
+    var pendingHomes: [WindowID: WorkspaceNumber]?
     /// Windows displaced by a display change are recovered only by the next coherent arrangement.
     var displaced = DisplacedWindows()
     private(set) var arranging = false
     private(set) var topologyPending = false
     private var topologyGeneration: UInt64 = 0
     private var arrangementGeneration: UInt64?
-    private var arrangementBinding: [Int: UInt64]?
+    private var arrangementBinding: [WorkspaceNumber: SpaceID]?
 
     /// A refreshed observation may invalidate the plan even when a topology transition was already pending.
     var arrangementIsCurrent: Bool { arrangementGeneration == topologyGeneration }
     /// Old workspace/Space/display identities, captured before macOS's transient new Space list.
     /// Keep these across arrangements; the next config reload must not undo preservation.
-    private var topologyHomes: [Int: (space: UInt64, display: String)] = [:]
+    private var topologyHomes: [WorkspaceNumber: (space: SpaceID, display: DisplayID)] = [:]
 
-    func preservedSpaces(on displays: [PlanDisplay]) -> Set<UInt64> {
+    func preservedSpaces(on displays: [PlanDisplay]) -> Set<SpaceID> {
         Set(topologyHomes.filter { n, home in
             binding[n] == home.space && displays.contains { $0.uuid == home.display && $0.spaces.contains(home.space) }
         }.values.map(\.space))
@@ -87,8 +87,8 @@ class WorkspaceNumbering {
         }
     }
 
-    private var observers: [(Set<String>) -> Void] = []
-    private var renumberedDisplays: Set<String> = []
+    private var observers: [(Set<DisplayID>) -> Void] = []
+    private var renumberedDisplays: Set<DisplayID> = []
     private var updateDepth = 0
 
     /// Snapshots and numbering may change inside an operation; hooks only consume its stable result.
@@ -96,7 +96,7 @@ class WorkspaceNumbering {
 
     /// Called at every outer update's completion, even if its final binding equals the initial binding.
     /// The set names displays whose workspace contents changed number.
-    func observe(_ handler: @escaping (Set<String>) -> Void) { observers.append(handler) }
+    func observe(_ handler: @escaping (Set<DisplayID>) -> Void) { observers.append(handler) }
 
     /// One publication boundary for arrangements, live renumbering and switch settlement re-reads.
     /// Nested updates join it. Early returns and thrown errors still finalize the observed state once.
@@ -116,7 +116,7 @@ class WorkspaceNumbering {
             guard updated != binding else { return }
             // Do not re-read windows here: macOS may already be pouring them off a disconnecting display.
             // Translate both journal generations through the Space they named before the renumber.
-            var numbers: [Int: Int] = [:]
+            var numbers: [WorkspaceNumber: WorkspaceNumber] = [:]
             for (n, space) in binding { numbers[n] = updated.first { $0.value == space }?.key }
             homes = homes.mapValues { numbers[$0] ?? $0 }
             pendingHomes = pendingHomes?.mapValues { numbers[$0] ?? $0 }
@@ -126,7 +126,7 @@ class WorkspaceNumbering {
         }
     }
 
-    private func publish(since start: [Int: UInt64]) {
+    private func publish(since start: [WorkspaceNumber: SpaceID]) {
         let renumbered = binding == start ? [] : renumberedDisplays
         renumberedDisplays = []
         if binding != start {

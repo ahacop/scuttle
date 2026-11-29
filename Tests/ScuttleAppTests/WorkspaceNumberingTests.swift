@@ -4,9 +4,9 @@ import ScuttleConfig
 
 struct WorkspaceNumberingTests {
     private let plan = WorkspacePlan(count: 4, assignments: [4: [.secondary]])
-    private let initial: [Int: UInt64] = [1: 10, 2: 20, 3: 30, 4: 40]
+    private let initial: [WorkspaceNumber: SpaceID] = [1: 10, 2: 20, 3: 30, 4: 40]
 
-    private func displays(_ spaces: [UInt64] = [10, 30, 20]) -> [PlanDisplay] {
+    private func displays(_ spaces: [SpaceID] = [10, 30, 20]) -> [PlanDisplay] {
         [PlanDisplay(uuid: "main", monitor: Monitor(name: "Main", isMain: true, count: 2), spaces: spaces, current: 10),
          PlanDisplay(uuid: "side", monitor: Monitor(name: "Side", isMain: false, count: 2), spaces: [40], current: 40)]
     }
@@ -44,8 +44,8 @@ struct WorkspaceNumberingTests {
 
     @Test func temporarilyUnlistedSurvivingSpacesKeepTheirOldIdentities() {
         let numbers = WorkspaceNumbering()
-        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { ($0, [.name("built-in")]) }))
-        let original = Dictionary(uniqueKeysWithValues: (1...9).map { ($0, UInt64($0)) })
+        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { (WorkspaceNumber($0), [.name("built-in")]) }))
+        let original = Dictionary(uniqueKeysWithValues: (1...9).map { (WorkspaceNumber($0), SpaceID(UInt64($0))) })
         numbers.binding = original
         let docked = [
             PlanDisplay(uuid: "D", monitor: Monitor(name: "Dell", isMain: true, count: 2), spaces: [1, 2, 3, 4, 5], current: 1),
@@ -82,8 +82,8 @@ struct WorkspaceNumberingTests {
 
     @Test func chainedTopologyCallbacksKeepTheOriginalHomeUntilSettlement() {
         let numbers = WorkspaceNumbering()
-        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { ($0, [.name("built-in")]) }))
-        let original = Dictionary(uniqueKeysWithValues: (1...9).map { ($0, UInt64($0)) })
+        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { (WorkspaceNumber($0), [.name("built-in")]) }))
+        let original = Dictionary(uniqueKeysWithValues: (1...9).map { (WorkspaceNumber($0), SpaceID(UInt64($0))) })
         numbers.binding = original
         let dell = PlanDisplay(uuid: "D", monitor: Monitor(name: "Dell", isMain: true, count: 3), spaces: [1, 2, 3, 4, 5], current: 1)
         let laptop = PlanDisplay(uuid: "L", monitor: Monitor(name: "Built-in", isMain: false, count: 3), spaces: [6, 7, 8, 9], current: 6)
@@ -157,8 +157,8 @@ struct WorkspaceNumberingTests {
         numbers.binding = initial
         numbers.homes = [102: 2]
         numbers.pendingHomes = [202: 2]
-        var published: [[Int: UInt64]] = []
-        var changes: [Set<String>] = []
+        var published: [[WorkspaceNumber: SpaceID]] = []
+        var changes: [Set<DisplayID>] = []
         numbers.observe { changed in
             published.append(numbers.binding)
             changes.append(changed)
@@ -207,8 +207,8 @@ struct WorkspaceNumberingTests {
     @Test func invalidatedTransientPlanDoesNotKeepReplacementWorkspaceIdentity() {
         let numbers = WorkspaceNumbering()
         let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues:
-            (1...9).map { ($0, [.name($0 <= 5 ? "Dell" : "Built-in")]) }))
-        let original: [Int: UInt64] = [1: 1, 2: 6444, 3: 6445, 4: 6446, 5: 6447,
+            (1...9).map { (WorkspaceNumber($0), [.name($0 <= 5 ? "Dell" : "Built-in")]) }))
+        let original: [WorkspaceNumber: SpaceID] = [1: 1, 2: 6444, 3: 6445, 4: 6446, 5: 6447,
                                        6: 7440, 7: 7433, 8: 7434, 9: 7435]
         let dell = PlanDisplay(uuid: "D", monitor: Monitor(name: "Dell", isMain: true, count: 2),
                                spaces: [1, 6444, 6445, 6446, 6447], current: 1)
@@ -220,7 +220,7 @@ struct WorkspaceNumberingTests {
         numbers.noteTopologyChange(from: [dell, laptop])
         numbers.withArrangement {
             // Replay the reporter's five creates, then observe reconnect before the next action.
-            for id: UInt64 in 7443...7447 {
+            for id in (7443...7447).map({ SpaceID(UInt64($0)) }) {
                 let step = plan.step(transient, binding: numbers.binding, occupied: [],
                                      preserving: numbers.preservedSpaces(on: transient))
                 #expect(step.action == .create(display: "L"))
@@ -366,7 +366,7 @@ struct WorkspaceNumberingTests {
         numbers.binding = initial
         numbers.homes = [102: 2]
         numbers.pendingHomes = [202: 2]
-        var changes: [Set<String>] = []
+        var changes: [Set<DisplayID>] = []
         numbers.observe { changes.append($0) }
         numbers.withUpdates { numbers.binding[2] = 50 }
         #expect(numbers.homes == [102: 2])
@@ -393,7 +393,7 @@ struct WorkspaceNumberingTests {
             PlanDisplay(uuid: "main", monitor: Monitor(name: "Main", isMain: true, count: 2), spaces: [20, 10], current: 20),
             PlanDisplay(uuid: "side", monitor: Monitor(name: "Side", isMain: false, count: 2), spaces: [40, 30], current: 40),
         ]
-        var changes: [Set<String>] = []
+        var changes: [Set<DisplayID>] = []
         numbers.observe { changes.append($0) }
         numbers.withUpdates {
             numbers.renumber(split, on: reordered)
@@ -406,7 +406,7 @@ struct WorkspaceNumberingTests {
         let numbers = WorkspaceNumbering()
         numbers.binding = initial
         numbers.homes = [102: 2]
-        var changes: [Set<String>] = []
+        var changes: [Set<DisplayID>] = []
         numbers.observe { changes.append($0) }
         numbers.withUpdates {
             numbers.renumber(plan, on: displays())

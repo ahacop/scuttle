@@ -10,13 +10,15 @@ import ScuttlePrivate
 // thread only.
 final class Recovery {
     struct Entry: Codable {
-        let id: UInt32
+        let id: WindowID
         let pid: pid_t
         let bundleID: String?
         var firstSeen: Date
         let frame: CGRect
+        /// As the window server gave it, 0 for no Space: the journal on disk keeps the bare number.
         let spaceID: UInt64
 
+        var space: SpaceID? { SpaceID(nonZero: spaceID) }
         var identity: Window.Identity { .init(id: id, pid: pid, firstSeen: firstSeen) }
     }
 
@@ -36,8 +38,8 @@ final class Recovery {
     var recoverable: Int { carried.filter { entries[$0] != nil }.count }
 
     private let launched = Date()
-    private var entries: [UInt32: Entry] = [:]
-    private var carried: Set<UInt32> = []
+    private var entries: [WindowID: Entry] = [:]
+    private var carried: Set<WindowID> = []
     private var failed = FailedRestores()
     private var model: WindowModel?
     private var recording = false
@@ -76,7 +78,7 @@ final class Recovery {
         guard let model, !entries.isEmpty else { return "nothing to restore" }
         let displays = AppState.shared.displays
         displays.reconcile()
-        var problems: [UInt32: RestoreProblem] = [:]  // by window id
+        var problems: [WindowID: RestoreProblem] = [:]  // by window id
         let live = entries.values.sorted { $0.id < $1.id }.filter { entry in
             guard model.windows[entry.id]?.identity == entry.identity else {
                 problems[entry.id] = .closed
@@ -84,7 +86,7 @@ final class Recovery {
             }
             let now = position(of: entry.id)
             // Already in place, possibly on a Space AX cannot reach; or a late answer from an app a try gave up on.
-            if now == WindowPosition(frame: entry.frame, spaceID: entry.spaceID) { return false }
+            if now == WindowPosition(frame: entry.frame, spaceID: entry.space) { return false }
             if failed.movedByHand(entry.id, now: now) {
                 problems[entry.id] = .movedByHand
                 return false
@@ -94,7 +96,7 @@ final class Recovery {
                 return false
             }
             // An entry from a journal written before `record` left such windows out.
-            if displays.isFullscreenSpace(entry.spaceID) {
+            if displays.isFullscreenSpace(entry.space) {
                 problems[entry.id] = .journaledInFullScreen
                 return false
             }
@@ -166,7 +168,7 @@ final class Recovery {
         for window in model.windows.values where window.isNormal && entries[window.id] == nil
             && !displays.isFullscreenSpace(window.spaceID) {
             entries[window.id] = Entry(id: window.id, pid: window.pid, bundleID: window.bundleID,
-                                       firstSeen: window.identity.firstSeen, frame: window.frame, spaceID: window.spaceID)
+                                       firstSeen: window.identity.firstSeen, frame: window.frame, spaceID: window.spaceID?.rawValue ?? 0)
             changed = true
         }
         if changed { saveSoon() }
@@ -204,13 +206,13 @@ final class Recovery {
     // MARK: Restoring
 
     /// Where the window server has a window now.
-    private func position(of id: UInt32) -> WindowPosition {
-        WindowPosition(frame: scuttle_window_info(id).frame, spaceID: scuttle_window_space_id(id))
+    private func position(of id: WindowID) -> WindowPosition {
+        WindowPosition(frame: windowInfo(id).frame, spaceID: windowSpace(id))
     }
 
     /// Writes the entries' frames, in the current stacking order so nothing is raised. Waits for the results, up
     /// to `answerTimeout`; an app that has not answered by then has no results, and the other apps still do.
-    private func writeFrames(_ entries: [Entry]) -> [UInt32: FrameResult] {
+    private func writeFrames(_ entries: [Entry]) -> [WindowID: FrameResult] {
         guard !entries.isEmpty else { return [:] }
         let stacking = Dictionary(onScreenOrder().enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let layout = Layout(frames: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.frame) }),
@@ -227,28 +229,28 @@ final class Recovery {
     /// restore stopped waiting, so they are only touched under the lock.
     private final class Results: @unchecked Sendable {
         private let lock = NSLock()
-        private var results: [UInt32: FrameResult] = [:]
+        private var results: [WindowID: FrameResult] = [:]
 
         func add(_ new: [FrameResult]) { lock.withLock { for result in new { results[result.job.id] = result } } }
-        var byID: [UInt32: FrameResult] { lock.withLock { results } }
+        var byID: [WindowID: FrameResult] { lock.withLock { results } }
     }
 
     /// Moves windows that are off their original Space back onto it, if it still exists. Returns the ids that arrived.
-    private func moveBack(_ entries: [Entry], problems: inout [UInt32: RestoreProblem]) -> Set<UInt32> {
+    private func moveBack(_ entries: [Entry], problems: inout [WindowID: RestoreProblem]) -> Set<WindowID> {
         let displays = AppState.shared.displays
-        var targets: [UInt32: UInt64] = [:]
-        for entry in entries where entry.spaceID != 0 && scuttle_window_space_id(entry.id) != entry.spaceID {
-            var ids = [entry.id]
-            if displays.display(containingSpace: entry.spaceID) == nil {
+        var targets: [WindowID: SpaceID] = [:]
+        for entry in entries {
+            guard let space = entry.space, windowSpace(entry.id) != space else { continue }
+            if displays.display(containingSpace: space) == nil {
                 problems[entry.id] = .spaceGone
-            } else if scuttle_move_windows_to_space(&ids, 1, entry.spaceID) {
-                targets[entry.id] = entry.spaceID
+            } else if moveWindows([entry.id], to: space) {
+                targets[entry.id] = space
             } else {
                 problems[entry.id] = .spaceMoveFailed
             }
         }
         // The bridged move is asynchronous.
-        let arrived = { Set(targets.filter { scuttle_window_space_id($0.key) == $0.value }.keys) }
+        let arrived = { Set(targets.filter { windowSpace($0.key) == $0.value }.keys) }
         _ = waitUntil(1) { arrived().count == targets.count }
         let done = arrived()
         for id in targets.keys where !done.contains(id) { problems[id] = .didNotArrive }

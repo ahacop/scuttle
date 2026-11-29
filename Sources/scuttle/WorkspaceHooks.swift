@@ -1,3 +1,4 @@
+import ScuttleIDs
 // Workspace hook delivery owns its subscriptions and swipe bookkeeping. The injected snapshot model,
 // numbering and switch target are the same objects the app uses; tests can supply them without WindowServer.
 final class WorkspaceHooks {
@@ -19,7 +20,7 @@ final class WorkspaceHooks {
         switcher.onSettled = { [weak self] in self?.settled($0) }
     }
 
-    private func changed(renumbered: Set<String> = []) {
+    private func changed(renumbered: Set<DisplayID> = []) {
         state.invalidate(renumbered)
         for (i, display) in model.displays.enumerated() {
             let new = number(display)
@@ -30,7 +31,7 @@ final class WorkspaceHooks {
     }
 
     /// The authoritative flight completion (success or failure) is an update even when no snapshot changed.
-    private func settled(_ uuid: String) {
+    private func settled(_ uuid: DisplayID) {
         numbers.withUpdates {
             state.invalidate([uuid])
             model.reconcile()

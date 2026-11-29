@@ -44,7 +44,7 @@ extension Coordinator {
     }
 
     /// One deadline and one retry chain per window, shared by missing AX and incomplete AX facts.
-    func awaitClassification(_ id: UInt32, unsettled: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+    func awaitClassification(_ id: WindowID, unsettled: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         guard unsettled else {
             tracked[id]?.settlement = nil
             return false
@@ -64,7 +64,7 @@ extension Coordinator {
         return true
     }
 
-    private func retryClassification(_ id: UInt32, settlement: ClassificationSettlement) {
+    private func retryClassification(_ id: WindowID, settlement: ClassificationSettlement) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak settlement] in
             guard let self, let settlement, tracked[id]?.settlement === settlement,
                   let window = model.windows[id] else { return }
@@ -80,7 +80,7 @@ extension Coordinator {
     /// placed before its workspace commands run. The fullscreen heuristic stays lazy and cannot override rules.
     func classify(_ window: Window, kind: WindowKind, resizable: Bool, title: String, identifier: String?,
                   lacksFullscreen: @autoclosure () -> Bool,
-                  enqueue: ((Command, UInt32) -> Void)? = nil) -> (floating: Bool, runsRules: Bool) {
+                  enqueue: ((Command, WindowID) -> Void)? = nil) -> (floating: Bool, runsRules: Bool) {
         windowFacts.record(window, facts: WindowFacts(title: title, kind: kind, identifier: identifier))
         // `layout floating` and `layout tiling` decide here, the last one wins. Other rule commands, such as
         // move-window-to-workspace, run for this window once it is placed.
@@ -102,7 +102,7 @@ extension Coordinator {
     }
 }
 
-func enqueueRule(_ command: Command, _ window: UInt32) {
+func enqueueRule(_ command: Command, _ window: WindowID) {
     DispatchQueue.main.async {
         let reply = Dispatcher.run(command, window: window)
         if !reply.ok { fputs("rule: \(reply.text)\n", stderr) }

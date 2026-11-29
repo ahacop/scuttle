@@ -1,9 +1,7 @@
 import CoreGraphics
+@_exported import ScuttleIDs
 
 // What a strip of columns is made of: window ids, columns and directions. No AppKit here.
-
-/// Opaque window identifier, the WindowServer window number.
-public typealias WindowID = UInt32
 
 /// One column of the strip: one window, as tall as the strip, and everything about its width.
 public struct Column: Equatable, Sendable {

@@ -42,12 +42,12 @@ struct WorkspacePublicationTests {
             return try numbers.withUpdates(body)
         }
 
-        func publish(_ spaces: [UInt64], current: UInt64) {
+        func publish(_ spaces: [SpaceID], current: SpaceID) {
             snapshot = [Self.display(spaces, current: current)]
             model.reconcile()
         }
 
-        static func display(_ spaces: [UInt64], current: UInt64) -> Display {
+        static func display(_ spaces: [SpaceID], current: SpaceID) -> Display {
             Display(uuid: "main", id: 0, frame: .zero, visibleArea: .zero, isMain: true,
                     spaces: spaces, userSpaces: spaces, currentSpaceID: current)
         }

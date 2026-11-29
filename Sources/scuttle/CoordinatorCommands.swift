@@ -17,7 +17,7 @@ extension Coordinator {
     }
 
     /// A queued swipe must still refer to the same focused tile in the same Space, not follow a moved window.
-    func swipeTarget(on space: UInt64, from id: WindowID, direction: Direction) -> WindowID? {
+    func swipeTarget(on space: SpaceID, from id: WindowID, direction: Direction) -> WindowID? {
         guard enabled, tiledSpace(of: id) == space, let workspace = workspaces[space],
               workspace.focused == id, let target = workspace.swipeTarget(direction),
               tiledSpace(of: target) == space else { return nil }
@@ -38,15 +38,14 @@ extension Coordinator {
 
     /// The layout of the workspace on a Space, for `%{workspace-layout}`: always `scrolling`. Nil for a Space
     /// scuttle has no strip for, such as a native full-screen one.
-    func layoutName(ofWorkspace space: UInt64) -> String? {
+    func layoutName(ofWorkspace space: SpaceID) -> String? {
         workspaces[space] == nil ? nil : "scrolling"
     }
 
     /// Runs a command on the workspace of a window (the focused one by default), focused in that workspace, and applies
     /// what changed. Nil if the window is not tiled.
     func command<T>(on id: WindowID? = nil, _ change: (inout Workspace) -> T) -> T? {
-        let id = id ?? focusedWindow
-        guard let key = tiledSpace(of: id) else { return nil }
+        guard let id = id ?? focusedWindow, let key = tiledSpace(of: id) else { return nil }
         edit(key) { $0.focus(id) }
         let result = edit(key, change)
         flush()
@@ -78,7 +77,7 @@ extension Coordinator {
     /// Moves a window scuttle just moved to another Space into that Space's workspace now, rather than on the next event.
     /// `source` requests a focus handoff there. The caller captures it before moving, only for a focused window
     /// it isn't following; remembered workspace focus and tiled placement cannot tell us that for a floating window.
-    func windowMoved(_ id: WindowID, refocusFrom source: UInt64? = nil) {
+    func windowMoved(_ id: WindowID, refocusFrom source: SpaceID? = nil) {
         guard model.windows[id] != nil else { return }
         // Re-reads its Space; the update it publishes reaches handle, which tracks the window and flushes.
         model.refresh(id)

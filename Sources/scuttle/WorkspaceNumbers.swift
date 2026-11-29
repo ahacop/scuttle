@@ -17,20 +17,20 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     var onArranged: (() -> Void)?
     private var pending: DispatchWorkItem?
     /// Spaces this removed, whose `spaceDestroyed` events are not news.
-    private var removed: Set<UInt64> = []
+    private var removed: Set<SpaceID> = []
     /// The displays as the last display change left them.
-    private var knownDisplays: Set<String> = []
+    private var knownDisplays: Set<DisplayID> = []
     var count: Int { AppState.shared.config.workspaces }
-    var missing: [Int] { stride(from: 1, through: count, by: 1).filter { binding[$0] == nil } }
+    var missing: [WorkspaceNumber] { WorkspaceNumber.all(upTo: count).filter { binding[$0] == nil } }
 
-    func space(of n: Int) -> UInt64? { binding[n] }
-    func number(of space: UInt64) -> Int? { binding.first { $0.value == space }?.key }
+    func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
+    func number(of space: SpaceID?) -> WorkspaceNumber? { binding.first { $0.value == space }?.key }
     /// The workspaces on a display, in number order.
-    func workspaces(on display: Display) -> [Int] { binding.filter { display.userSpaces.contains($0.value) }.keys.sorted() }
+    func workspaces(on display: Display) -> [WorkspaceNumber] { binding.filter { display.userSpaces.contains($0.value) }.keys.sorted() }
     /// The display's current workspace, nil on a Space that is none (full-screen, or a display without any).
-    func current(on display: Display) -> Int? { number(of: display.currentSpaceID) }
+    func current(on display: Display) -> WorkspaceNumber? { number(of: display.currentSpaceID) }
     /// "3", or "" off the numbered workspaces, as hooks and logs print it.
-    func label(of space: UInt64) -> String { number(of: space).map { "\($0)" } ?? "" }
+    func label(of space: SpaceID?) -> String { number(of: space).map { "\($0)" } ?? "" }
 
     /// Starts following display and Space changes. Call once, after the first `arrange()`.
     func start() {
@@ -67,7 +67,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard let self, !arranging else { return }
             switch event.kind {
             case .spaceCreated where !scuttle_can_manage_spaces(): arrangeSoon()
-            case .spaceDestroyed where removed.remove(event.spaceID) == nil: arrangeSoon()
+            case .spaceDestroyed where removed.remove(SpaceID(event.spaceID)) == nil: arrangeSoon()
             default: break
             }
         }
@@ -210,8 +210,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
 
     /// The displays connected now, as WindowServer lists them. The display model hears of a change a moment
     /// after macOS has started moving windows for it.
-    private var onlineDisplays: Set<String> {
-        Set(scuttle_displays().filter { $0.displayID != 0 && CGDisplayIsOnline($0.displayID) != 0 }.map(\.uuid))
+    private var onlineDisplays: Set<DisplayID> {
+        Set(scuttle_displays().filter { $0.displayID != 0 && CGDisplayIsOnline($0.displayID) != 0 }.map { DisplayID($0.uuid) })
     }
 
     /// Notes which workspace each window is on, once a second. A note is kept only when the displays are the
@@ -222,9 +222,9 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             return
         }
         if let pendingHomes { homes = pendingHomes }
-        var noted: [UInt32: Int] = [:]
+        var noted: [WindowID: WorkspaceNumber] = [:]
         for window in model.windows.values where window.isNormal && !window.isMinimized {
-            if let n = number(of: scuttle_window_space_id(window.id)) { noted[window.id] = n }
+            if let n = number(of: windowSpace(window.id)) { noted[window.id] = n }
         }
         pendingHomes = noted
     }
@@ -232,11 +232,10 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Moves windows that a display change left off their workspace back onto it.
     private func returnDisplaced() {
         let model = AppState.shared.displays
-        var targets: [UInt32: UInt64] = [:]
+        var targets: [WindowID: SpaceID] = [:]
         for (id, n) in homes {
-            let space = scuttle_window_space_id(id)
             // A window on a full-screen Space, or gone, stays put.
-            guard let target = binding[n], space != target,
+            guard let space = windowSpace(id), let target = binding[n], space != target,
                   model.display(containingSpace: space)?.userSpaces.contains(space) == true else { continue }
             targets[id] = target
         }
@@ -244,26 +243,25 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         for (target, moving) in Dictionary(grouping: targets.keys, by: { targets[$0]! }) {
             _ = planDisplays()
             guard arrangementIsCurrent else { return }
-            var ids = moving
-            _ = scuttle_move_windows_to_space(&ids, Int32(ids.count), target)
+            _ = moveWindows(Array(moving), to: target)
         }
-        let arrived = { targets.filter { scuttle_window_space_id($0.key) == $0.value }.count }
+        let arrived = { targets.filter { windowSpace($0.key) == $0.value }.count }
         _ = waitForArrangement(1) { arrived() == targets.count }
         print("\(stamp()) workspaces: returned \(arrived()) of \(targets.count) windows a display change moved off their workspace")
     }
 
     /// The Spaces among `spaces` with windows scuttle would tile or restore there: helper windows some apps keep
     /// on every Space don't count. Without a window model to ask, any window counts.
-    private func occupiedSpaces(among spaces: [UInt64]) -> Set<UInt64> {
+    private func occupiedSpaces(among spaces: [SpaceID]) -> Set<SpaceID> {
         guard let model = AppState.shared.coordinator?.model, !model.windows.isEmpty else {
-            return Set(spaces.filter { !scuttle_space_window_ids($0, true).isEmpty })
+            return Set(spaces.filter { !spaceWindows($0, includingMinimized: true).isEmpty })
         }
-        let occupied = model.windows.values.filter { $0.isNormal || $0.isMinimized }.map { scuttle_window_space_id($0.id) }
+        let occupied = model.windows.values.filter { $0.isNormal || $0.isMinimized }.compactMap { windowSpace($0.id) }
         return Set(occupied).intersection(spaces)
     }
 
     /// Whether a Space has windows scuttle would tile or restore there.
-    private func occupied(_ space: UInt64) -> Bool { !occupiedSpaces(among: [space]).isEmpty }
+    private func occupied(_ space: SpaceID) -> Bool { !occupiedSpaces(among: [space]).isEmpty }
 
     /// Stop polling immediately on invalidation, without mistaking cancellation for success.
     private func waitForArrangement(_ seconds: Double, _ condition: () -> Bool) -> Bool {
@@ -281,9 +279,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         let model = AppState.shared.displays
         switch action {
         case .create(let uuid):
-            let name = model.displays.first { $0.uuid == uuid }.map(displayName) ?? uuid
-            let space = scuttle_create_space(uuid as CFString)
-            guard space != 0, waitForArrangement(2, { model.display(containingSpace: space) != nil }) else {
+            let name = model.displays.first { $0.uuid == uuid }.map(displayName) ?? uuid.rawValue
+            guard let space = SpaceID(nonZero: scuttle_create_space(uuid.rawValue as CFString)), waitForArrangement(2, { model.display(containingSpace: space) != nil }) else {
                 print("\(stamp()) workspaces: could not create a Space on \(name)")
                 return false
             }
@@ -292,9 +289,9 @@ final class WorkspaceNumbers: WorkspaceNumbering {
 
         case .move(let from, let to):
             // Every window goes, helper windows included; only the ones `occupied` counts must arrive.
-            var ids = scuttle_space_window_ids(from, true).map(\.uint32Value)
+            let ids = spaceWindows(from, includingMinimized: true)
             AppState.shared.coordinator?.moveTree(from: from, to: to)
-            if !ids.isEmpty, scuttle_move_windows_to_space(&ids, Int32(ids.count), to) {
+            if !ids.isEmpty, moveWindows(ids, to: to) {
                 _ = waitForArrangement(1) { !occupied(from) }
             }
             guard arrangementIsCurrent else { return false }
@@ -321,7 +318,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
                 },
                 wait: { self.waitForArrangement(1.5, $0) },
                 canRemove: { self.arrangementIsCurrent && self.number(of: $0) == nil && !self.occupied($0) },
-                destroy: { self.arrangementIsCurrent && scuttle_destroy_space($0) }
+                destroy: { self.arrangementIsCurrent && scuttle_destroy_space($0.rawValue) }
             )
             guard removal.remove(space),
                   waitForArrangement(2, { model.display(containingSpace: space) == nil }) else {

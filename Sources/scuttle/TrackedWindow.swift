@@ -21,12 +21,12 @@ struct TrackedWindow {
         /// `floating` is what it is once there. See Adoption.swift.
         case adopting(floating: Bool)
         /// In a column of the workspace of this Space.
-        case tiled(UInt64)
+        case tiled(SpaceID)
 
         var isClassified: Bool { self != .unclassified }
 
         /// The Space of the workspace the window has a column in.
-        var space: UInt64? {
+        var space: SpaceID? {
             if case .tiled(let space) = self { space } else { nil }
         }
 
@@ -45,7 +45,7 @@ struct TrackedWindow {
     /// While unclassified and waiting for the window's Accessibility state to settle. See WindowRules.swift.
     var settlement: ClassificationSettlement?
     /// While unclassified: the display that had focus when the window first showed. See Adoption.swift.
-    var adoptTarget: String?
+    var adoptTarget: DisplayID?
     /// Held as a possible tab once and not confirmed as one. It is tiled like any window from then on.
     var wasHeldAsTab = false
     /// When scuttle last asked the window to leave native full screen. See NativeFullscreen.swift.

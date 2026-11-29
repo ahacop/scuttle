@@ -5,13 +5,13 @@ import Testing
 struct WorkspacePlanTests {
     private struct World {
         var displays: [PlanDisplay]
-        var windows: [UInt64: Int] = [:]  // count per Space
-        var binding: [Int: UInt64] = [:]
-        var nextSpace: UInt64 = 1000
+        var windows: [SpaceID: Int] = [:]  // count per Space
+        var binding: [WorkspaceNumber: SpaceID] = [:]
+        var nextSpace: SpaceID = 1000
         var actions: [PlanAction] = []
 
         /// Steps until the plan is done, applying each action as WindowServer would.
-        mutating func settle(_ plan: WorkspacePlan, limit: Int = 50, preserving: Set<UInt64> = [], manageSpaces: Bool = true) {
+        mutating func settle(_ plan: WorkspacePlan, limit: Int = 50, preserving: Set<SpaceID> = [], manageSpaces: Bool = true) {
             for _ in 0..<limit {
                 let step = plan.step(displays, binding: binding, occupied: Set(windows.filter { $0.value > 0 }.keys), preserving: preserving, manageSpaces: manageSpaces)
                 binding = step.binding
@@ -21,7 +21,7 @@ struct WorkspacePlanTests {
                 case .create(let uuid):
                     let i = displays.firstIndex { $0.uuid == uuid }!
                     displays[i].spaces.append(nextSpace)
-                    nextSpace += 1
+                    nextSpace = SpaceID(nextSpace.rawValue + 1)
                 case .move(let from, let to):
                     windows[to, default: 0] += windows[from, default: 0]
                     windows[from] = 0
@@ -34,11 +34,11 @@ struct WorkspacePlanTests {
             Issue.record("no fixed point after \(limit) steps: \(actions)")
         }
 
-        func spaces(_ uuid: String) -> [UInt64] { displays.first { $0.uuid == uuid }!.spaces }
-        func numbers(on uuid: String) -> [Int] { spaces(uuid).compactMap { s in binding.first { $0.value == s }?.key } }
+        func spaces(_ uuid: DisplayID) -> [SpaceID] { displays.first { $0.uuid == uuid }!.spaces }
+        func numbers(on uuid: DisplayID) -> [WorkspaceNumber] { spaces(uuid).compactMap { s in binding.first { $0.value == s }?.key } }
     }
 
-    private static func display(_ uuid: String, _ name: String, main: Bool, count: Int, _ spaces: [UInt64]) -> PlanDisplay {
+    private static func display(_ uuid: DisplayID, _ name: String, main: Bool, count: Int, _ spaces: [SpaceID]) -> PlanDisplay {
         PlanDisplay(uuid: uuid, monitor: Monitor(name: name, isMain: main, count: count), spaces: spaces, current: spaces[0])
     }
 
@@ -168,10 +168,10 @@ struct WorkspacePlanTests {
     }
 
     @Test func `Undocking preserves surviving built-in workspaces in either merged order`() {
-        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { ($0, [.name("built-in")]) }))
-        for merged: [UInt64] in [[6, 7, 8, 9, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9], [6, 1, 7, 2, 8, 3, 9, 4, 5]] {
+        let plan = WorkspacePlan(count: 9, assignments: Dictionary(uniqueKeysWithValues: (6...9).map { (WorkspaceNumber($0), [.name("built-in")]) }))
+        for merged: [SpaceID] in [[6, 7, 8, 9, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9], [6, 1, 7, 2, 8, 3, 9, 4, 5]] {
             var world = World(displays: [Self.display("L", "Built-in", main: true, count: 1, merged)])
-            let original = Dictionary(uniqueKeysWithValues: (1...9).map { ($0, UInt64($0)) })
+            let original = Dictionary(uniqueKeysWithValues: (1...9).map { (WorkspaceNumber($0), SpaceID(UInt64($0))) })
             world.binding = original
             world.windows = [6: 1, 8: 2]
             world.settle(plan, preserving: [6, 7, 8, 9])
@@ -244,7 +244,7 @@ struct WorkspacePlanTests {
         for _ in 0..<3 {
             world.displays = [Self.display("P", "PG27UCDM", main: true, count: 2, world.spaces(world.displays[0].uuid)),
                               Self.display("S", "LS24D60xU", main: false, count: 2, [world.nextSpace])]
-            world.nextSpace += 1
+            world.nextSpace = SpaceID(world.nextSpace.rawValue + 1)
             world.settle(fivePlusSide)
             #expect(world.numbers(on: "P") == [1, 2, 3, 4])
             #expect(world.numbers(on: "S") == [5])

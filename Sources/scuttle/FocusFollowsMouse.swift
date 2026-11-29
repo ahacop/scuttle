@@ -27,7 +27,7 @@ final class HoverFocus {
     private var parkedAt: CGPoint?
     /// The app hover last activated itself, and when, so that activation does not park hover.
     private var ownActivation: (pid: pid_t, at: UInt64)?
-    private var lastSpaces: [UInt64] = []
+    private var lastSpaces: [SpaceID] = []
     private var dwell: DispatchWorkItem?
     private var observing = false
 
@@ -111,7 +111,7 @@ final class HoverFocus {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(config.delayMs), execute: work)
     }
 
-    private func fire(_ id: WindowID, _ spaces: [UInt64]) {
+    private func fire(_ id: WindowID, _ spaces: [SpaceID]) {
         dwell = nil
         guard let point = CGEvent(source: nil)?.location, currentSpaces() == spaces,
               hoverable(OnScreenWindows().window(at: point)) == id, let coordinator = AppState.shared.coordinator,
@@ -140,8 +140,7 @@ final class HoverFocus {
         // placed although it is on a current Space. Hover leaves it alone: focusing another window would bury
         // the dialog behind its app. An unplaced window on another Space (the front app's window after a
         // Cmd-Tab that was not followed, or on a Space scuttle has not seen yet) is no dialog.
-        let front = frontWindowID()
-        if front != 0, !coordinator.isManaged(front),
+        if let front = frontWindowID(), !coordinator.isManaged(front),
            coordinator.model.windows[front].map({ coordinator.isVisible($0.spaceID) }) ?? true { return nil }
         // A column scrolled partly or wholly out of view would scroll the strip under the pointer; a click does that.
         if !coordinator.isInView(id) { return nil }
@@ -149,8 +148,8 @@ final class HoverFocus {
     }
 
     /// Every display's current Space, read fresh.
-    private func currentSpaces() -> [UInt64] {
-        AppState.shared.displays.displays.map { scuttle_current_space_id($0.uuid as CFString) }
+    private func currentSpaces() -> [SpaceID] {
+        AppState.shared.displays.displays.map { shownSpace(onDisplay: $0.uuid) }
     }
 
     /// A Space change since the last look cancels any hover and parks it.
@@ -193,11 +192,11 @@ private struct OnScreenWindows {
             let layer = w[kCGWindowLayer as String] as? Int
             if layer == menuLevel || layer == modalLevel { blocked = true }
             guard let layer, levels.contains(layer) else { continue }
-            let id = w[kCGWindowNumber as String] as? UInt32
+            let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:))
             if w[kCGWindowOwnerPID as String] as? pid_t == own {
                 // scuttle is an accessory app, so a dialog of its own never makes it the front app: the front
                 // app's focused window stays a tile, and only the window list shows the dialog.
-                if AppState.shared.coordinator?.isBorderWindow(id ?? 0) != true { blocked = true }
+                if id.flatMap({ AppState.shared.coordinator?.isBorderWindow($0) }) != true { blocked = true }
                 continue
             }
             guard let id, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,

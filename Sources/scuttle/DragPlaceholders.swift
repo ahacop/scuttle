@@ -26,7 +26,7 @@ final class DragPlaceholders {
         // Asked on every frame of the drag, but an outline only moves when its tile changes.
         guard !panel.isVisible || panel.frame != frame else { return }
         panel.setFrame(frame, display: true)
-        panel.order(.below, relativeTo: Int(window))
+        panel.order(.below, relativeTo: Int(window.rawValue))
     }
 
     private static func panel(_ view: PlaceholderView) -> NSPanel {

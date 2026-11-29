@@ -5,12 +5,12 @@ import CoreGraphics
 // skips it, and when tiling resumes it is journaled again from where it is now. A window still where the failed
 // attempt left it keeps its original frame, so one whose display was unplugged still goes home later.
 
-/// A window's frame and Space, as read back from the window server.
+/// A window's frame and Space, as read back from the window server. No Space for a window on none.
 public struct WindowPosition: Equatable, Sendable {
     public let frame: CGRect
-    public let spaceID: UInt64
+    public let spaceID: SpaceID?
 
-    public init(frame: CGRect, spaceID: UInt64) {
+    public init(frame: CGRect, spaceID: SpaceID?) {
         self.frame = frame
         self.spaceID = spaceID
     }

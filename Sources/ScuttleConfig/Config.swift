@@ -11,13 +11,13 @@ public struct Config: Equatable {
     public var workspaces = 5
     /// `[workspace-to-display]`: by workspace number, the display patterns it lives on, the first that matches
     /// a connected display winning. Other workspaces, and these when no pattern matches, live on the main display.
-    public var workspaceDisplays: [Int: [MonitorPattern]] = [:]
+    public var workspaceDisplays: [WorkspaceNumber: [MonitorPattern]] = [:]
     /// Renumber workspaces when their Spaces are reordered, rather than moving windows back to keep the numbers.
     public var followSpaceOrder = false
     /// Whether scuttle tiles numbered workspaces unless overridden.
     public var defaultTiling = true
     /// Workspace numbers (1-based) with their own tiling settings, resolved against the top-level defaults.
-    public var workspaceLayouts: [Int: WorkspaceSettings] = [:]
+    public var workspaceLayouts: [WorkspaceNumber: WorkspaceSettings] = [:]
     /// Cmd-Tab and Dock clicks go through the fast switch.
     public var followAppActivation = FollowAppActivation()
     /// Float standard windows whose fullscreen button is missing or disabled, as AeroSpace does.
@@ -120,7 +120,7 @@ public struct Config: Equatable {
                 guard !patterns.isEmpty, !patterns.contains("") else {
                     throw ConfigError(path: assignments.path(key), "a display pattern can't be empty")
                 }
-                workspaceDisplays[n] = patterns.map(MonitorPattern.init)
+                workspaceDisplays[WorkspaceNumber(n)] = patterns.map(MonitorPattern.init)
             }
             try assignments.done()
         }
@@ -131,7 +131,7 @@ public struct Config: Equatable {
                 guard let index = Int(number), index > 0, String(index) == number else {
                     throw ConfigError(path: workspacesTable.path(number), "expected a positive workspace number")
                 }
-                workspaceLayouts[index] = try WorkspaceSettings(workspacesTable.table(number)!,
+                workspaceLayouts[WorkspaceNumber(index)] = try WorkspaceSettings(workspacesTable.table(number)!,
                                                                 base: WorkspaceSettings(tiling: defaultTiling))
             }
         }
@@ -204,7 +204,7 @@ public struct WorkspaceOnDisplay: Equatable {
 extension Config {
     /// The settings of the workspace with this number, the top-level ones for an unnumbered workspace. On
     /// `monitor`, the workspace's most specific matching display table replaces them, the last of equals winning.
-    public func settings(forWorkspace number: Int?, on monitor: Monitor? = nil) -> WorkspaceSettings {
+    public func settings(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> WorkspaceSettings {
         let settings = number.flatMap { workspaceLayouts[$0] } ?? WorkspaceSettings(tiling: defaultTiling)
         guard let monitor else { return settings }
         var best: WorkspaceOnDisplay?
@@ -218,14 +218,14 @@ extension Config {
     /// The share of the width a fullscreen window takes on the workspace with this number on
     /// `monitor`: the workspace's own tables' value, else the most specific matching `[display.<pattern>]`'s, else
     /// the top-level `fullscreen-width`.
-    public func fullscreenWidth(forWorkspace number: Int?, on monitor: Monitor? = nil) -> Double {
+    public func fullscreenWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).fullscreenWidth { return width }
         guard let monitor else { return fullscreenWidth }
         return overrides(for: monitor).last { $0.fullscreenWidth != nil }?.fullscreenWidth ?? fullscreenWidth
     }
 
     /// Resolve the lone-window share independently, falling back only after every level has been checked.
-    public func loneWindowWidth(forWorkspace number: Int?, on monitor: Monitor? = nil) -> Double {
+    public func loneWindowWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).loneWindowWidth { return width }
         if let monitor, let width = overrides(for: monitor).last(where: { $0.loneWindowWidth != nil })?.loneWindowWidth {
             return width

@@ -1,4 +1,5 @@
 import CoreGraphics
+import ScuttleIDs
 
 /// Event counts guard pending work; relative event order identifies a completed drag without a timeout.
 /// Key-up is deliberately absent, since releasing Cmd-W must not cancel the close it requested.
@@ -19,10 +20,12 @@ struct RefocusInput: Equatable {
 
 /// The keyboard window's provenance, read live rather than inferred from the frontmost document's stacking.
 struct RefocusWindow: Equatable {
-    let id: UInt32
+    /// Nil when the front app has no key window.
+    let id: WindowID?
     let pid: Int32
-    let space: UInt64
-    let display: String?
+    /// Nil for a window on no Space.
+    let space: SpaceID?
+    let display: DisplayID?
 }
 
 /// A removal can redirect the app's key window to its other display. Only that automatic continuation may be
@@ -34,9 +37,9 @@ struct FocusRepair: Equatable {
 
     func allows(keyboard: RefocusWindow?, input current: RefocusInput) -> Bool {
         guard input == current, !input.dragged, let keyboard else { return false }
-        if keyboard.id == 0 || keyboard.id == leaving.id { return true }
+        if keyboard.id == nil || keyboard.id == leaving.id { return true }
         // A late minimize notification cannot distinguish an automatic redirect from the user's click.
-        return removed && leaving.pid > 0 && keyboard.pid == leaving.pid && keyboard.space != 0 && keyboard.space != leaving.space
+        return removed && leaving.pid > 0 && keyboard.pid == leaving.pid && keyboard.space != nil && keyboard.space != leaving.space
             && keyboard.display != nil && leaving.display != nil && keyboard.display != leaving.display
     }
 }
@@ -44,33 +47,33 @@ struct FocusRepair: Equatable {
 /// Departure provenance, not successor policy. WindowServer may report focus loss before removal.
 /// Keep that observation only while its input is unchanged; otherwise use the actual departure notification.
 struct FocusDeparture {
-    private var loss: (id: UInt32, input: RefocusInput)?
-    private var ignored: (id: UInt32, input: RefocusInput)?
+    private var loss: (id: WindowID, input: RefocusInput)?
+    private var ignored: (id: WindowID?, input: RefocusInput)?
 
-    mutating func changed(from: UInt32, to: UInt32, input: RefocusInput, departed: Bool = false) {
-        if from != 0 {
-            loss = !isIgnored(from, input: input) && (to == 0 || departed) ? (from, input) : nil
+    mutating func changed(from: WindowID?, to: WindowID?, input: RefocusInput, departed: Bool = false) {
+        if let from {
+            loss = !isIgnored(from, input: input) && (to == nil || departed) ? (from, input) : nil
         } else if loss?.input != input {
             loss = nil
         }
-        if to != 0 { ignored = nil }
+        if to != nil { ignored = nil }
     }
 
-    mutating func cancel(focused: UInt32, input: RefocusInput) {
+    mutating func cancel(focused: WindowID?, input: RefocusInput) {
         loss = nil
         ignored = (focused, input)
     }
 
-    mutating func forget(_ id: UInt32) {
+    mutating func forget(_ id: WindowID) {
         if loss?.id == id { loss = nil }
     }
 
-    func hadFocus(_ id: UInt32, focused: UInt32, input: RefocusInput) -> Bool {
+    func hadFocus(_ id: WindowID, focused: WindowID?, input: RefocusInput) -> Bool {
         !input.dragged && !isIgnored(id, input: input)
             && (id == focused || (loss?.id == id && loss?.input == input))
     }
 
-    private func isIgnored(_ id: UInt32, input: RefocusInput) -> Bool {
+    private func isIgnored(_ id: WindowID, input: RefocusInput) -> Bool {
         ignored?.id == id && ignored?.input == input
     }
 }
