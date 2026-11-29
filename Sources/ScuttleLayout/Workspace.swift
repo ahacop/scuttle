@@ -26,7 +26,7 @@ public struct Workspace: Equatable, Sendable {
     /// How far the strip is scrolled, in points from its start. The layout clamps it.
     var scrollOffset: CGFloat = 0
     /// The edges of `bounds` with another display beyond them, where a window cannot hang over.
-    public var walls: Set<Direction> = []
+    public var walls: Set<Side> = []
 
     /// An empty workspace.
     public init(bounds: CGRect, gaps: Gaps = .zero) {
@@ -102,25 +102,20 @@ public struct Workspace: Equatable, Sendable {
         if let focused { reveal(focused) }
     }
 
-    /// Focus the neighbour in `direction`. At the edge, `wrapping` focuses the window at the opposite edge
+    /// Focus the neighbour on `side`. At the edge, `wrapping` focuses the window at the opposite edge
     /// instead. Returns false when there is nothing to focus.
     @discardableResult
-    public mutating func focus(_ direction: Direction, wrapping: Bool = false) -> Bool {
+    public mutating func focus(_ side: Side, wrapping: Bool = false) -> Bool {
         guard let focused,
-              let target = neighbor(of: focused, direction) ?? (wrapping ? edgeWindow(direction.opposite) : nil),
+              let target = neighbor(of: focused, side) ?? (wrapping ? edgeWindow(side.opposite) : nil),
               target != focused else { return false }
         focus(target)
         return true
     }
 
-    /// The window at the `side` edge: the first or last column. None for up and down, which the strip has no
-    /// edge at.
-    public func edgeWindow(_ side: Direction) -> WindowID? {
-        switch side {
-        case .left: columns.first?.window
-        case .right: columns.last?.window
-        case .up, .down: nil
-        }
+    /// The window at the `side` edge: the first or last column.
+    public func edgeWindow(_ side: Side) -> WindowID? {
+        side == .left ? columns.first?.window : columns.last?.window
     }
 
     /// Give every column the default width.

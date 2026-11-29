@@ -48,7 +48,7 @@ extension Coordinator {
         guard let expected = layout.frames[id] else { return }
         if window.frame.isClose(to: start, within: 2) {
             guard !window.frame.isClose(to: expected, within: 2) else { return }
-        } else if movedEdges(from: start, to: window.frame) != nil {
+        } else if isResize(from: start, to: window.frame) {
             edit(key) { $0.resize(id, to: window.frame.size) }
         } else if let target = dropTarget(of: id, in: layout) {
             edit(key) { $0.swap(id, target) }
@@ -64,7 +64,7 @@ extension Coordinator {
               let window = model.windows[id] else { return placeholders.hide() }
         let layout = workspace.layout()
         guard let home = layout.frames[id], !window.frame.isClose(to: start, within: 2),
-              movedEdges(from: start, to: window.frame) == nil else {
+              !isResize(from: start, to: window.frame) else {
             return placeholders.hide()
         }
         guard config.drag.placeholders else { return placeholders.hide() }
@@ -80,18 +80,12 @@ extension Coordinator {
 
     private var pointer: CGPoint? { CGEvent(source: nil)?.location }
 
-    /// The edges a resize moved, going from the tile to the dropped frame: on each axis, one edge moved more than
-    /// 2 pt and the other stayed. Nil for a move, where some axis had both edges move, or nothing did.
-    private func movedEdges(from tile: CGRect, to frame: CGRect) -> Set<Direction>? {
-        let axes = [((Direction.left, tile.minX, frame.minX), (Direction.right, tile.maxX, frame.maxX)),
-                    ((Direction.up, tile.minY, frame.minY), (Direction.down, tile.maxY, frame.maxY))]
-        var edges: Set<Direction> = []
-        for (lead, trail) in axes {
-            let moved = [lead, trail].filter { abs($0.2 - $0.1) > 2 }.map(\.0)
-            if moved.count == 2 { return nil }
-            edges.formUnion(moved)
-        }
-        return edges.isEmpty ? nil : edges
+    /// Whether going from the tile to the dropped frame is a resize: on each axis at most one edge moved more than
+    /// 2 pt, and on some axis one did. A move has both edges of an axis move, or nothing move at all.
+    private func isResize(from tile: CGRect, to frame: CGRect) -> Bool {
+        let axes = [(abs(frame.minX - tile.minX) > 2, abs(frame.maxX - tile.maxX) > 2),
+                    (abs(frame.minY - tile.minY) > 2, abs(frame.maxY - tile.maxY) > 2)]
+        return !axes.contains { $0.0 && $0.1 } && axes.contains { $0.0 || $0.1 }
     }
 
     private var mouseButtonDown: Bool { CGEventSource.buttonState(.combinedSessionState, button: .left) }

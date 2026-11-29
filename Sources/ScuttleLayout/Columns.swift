@@ -27,10 +27,31 @@ public enum Orientation: Equatable, Sendable {
     case horizontal, vertical
 }
 
-/// A direction for focus, displays and swipes. The strip runs left to right; up and down only ever lead to
-/// another display or Space.
+/// One of the two ways along a strip, which runs left to right: where a neighbouring column is, which edge of
+/// the strip, which edge of a display. Everything inside a workspace takes a side, so "up" and "down" cannot
+/// be asked of it.
+public enum Side: Equatable, Sendable {
+    case left, right
+
+    /// The other side.
+    public var opposite: Side { self == .left ? .right : .left }
+    /// How far along the strip one step to this side is: 1 to the right, the way column indices grow.
+    var step: Int { self == .right ? 1 : -1 }
+}
+
+/// A direction for `focus` and displays. Left and right are also sides of a strip; up and down only ever lead
+/// to another display.
 public enum Direction: Equatable, Sendable {
     case left, right, up, down
+
+    /// The side of a strip this direction is, nil for up and down.
+    public var side: Side? {
+        switch self {
+        case .left: .left
+        case .right: .right
+        case .up, .down: nil
+        }
+    }
 
     /// The axis this direction moves along.
     public var orientation: Orientation { self == .left || self == .right ? .horizontal : .vertical }

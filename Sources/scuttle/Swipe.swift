@@ -9,7 +9,7 @@ final class SwipeFocus {
         var canSuppress: () -> Bool
         var begin: (CGPoint) -> SwipeSession.Snapshot?
         var snapshot: (SwipeSession.Token) -> SwipeSession.Snapshot?
-        var focus: (SwipeSession.Token, Direction) -> (() -> Void)?
+        var focus: (SwipeSession.Token, Side) -> (() -> Void)?
         var switchToNeighbor: (SwipeSession.Token, Int) -> Void
     }
 
@@ -138,7 +138,7 @@ final class SwipeFocus {
     }
 }
 
-private func swipeDirection(_ way: Int) -> Direction {
+private func swipeDirection(_ way: Int) -> Side {
     way > 0 ? .right : .left
 }
 

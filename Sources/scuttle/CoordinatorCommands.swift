@@ -17,7 +17,7 @@ extension Coordinator {
     }
 
     /// A queued swipe must still refer to the same focused tile in the same Space, not follow a moved window.
-    func swipeTarget(on space: SpaceID, from id: WindowID, direction: Direction) -> WindowID? {
+    func swipeTarget(on space: SpaceID, from id: WindowID, direction: Side) -> WindowID? {
         guard enabled, tiledSpace(of: id) == space, let workspace = workspaces[space],
               workspace.focused == id, let target = workspace.swipeTarget(direction),
               tiledSpace(of: target) == space else { return nil }

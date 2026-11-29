@@ -15,8 +15,8 @@ public enum Command: Equatable, Sendable {
     case focusMonitor(MonitorTarget)
     /// `focus-monitor N`: the display numbered N by `list-monitors`, from 1.
     case focusMonitorNumber(Int)
-    /// Swap the focused column with its neighbour, left or right.
-    case move(Direction)
+    /// Swap the focused column with its neighbour on that side.
+    case move(Side)
     /// Widen or narrow the focused column by N points.
     case resize(by: Int)
     /// Float or tile the window, or both to toggle: the one after the one that describes it now wins.

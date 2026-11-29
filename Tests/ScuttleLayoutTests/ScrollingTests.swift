@@ -7,7 +7,7 @@ private let peek = Workspace.peek
 
 /// A scrolling workspace with windows 1...n inserted in order, so n is focused and in view. Its columns go
 /// between 0 and 1000, inside the gutters, when it has no gaps or walls.
-private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set<Direction> = []) -> Workspace {
+private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set<Side> = []) -> Workspace {
     var ws = Workspace(bounds: rect(-peek, 0, 1000 + 2 * peek, 600), gaps: gaps)
     ws.columnWidth = width
     ws.walls = walls
@@ -203,7 +203,6 @@ struct ScrollingCommandTests {
         ws.focus(1)
         #expect(ws.swipeTarget(.left) == nil)
         #expect(ws.swipeTarget(.right) == 2)
-        #expect(ws.swipeTarget(.up) == nil && ws.swipeTarget(.down) == nil, "a column of one window")
         #expect(strip(1).swipeTarget(.left) == nil && strip(1).swipeTarget(.right) == nil)
     }
 
@@ -245,8 +244,6 @@ struct ColumnWidthTests {
     @Test func `Columns are one window each and move only sideways`() {
         var ws = strip(3)
         #expect(ws.windows == [1, 2, 3])
-        #expect(ws.move(.up) == false)
-        #expect(ws.move(.down) == false)
         #expect(ws.move(.left) == true)
         #expect(ws.windows == [1, 3, 2])
         #expect(ws.focused == 3)

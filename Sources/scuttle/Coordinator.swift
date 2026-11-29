@@ -293,9 +293,9 @@ final class Coordinator {
 
     /// The sides of a display with another display right against them, which a scrolled-out window must not
     /// hang over.
-    private func walls(of display: Display) -> Set<Direction> {
+    private func walls(of display: Display) -> Set<Side> {
         let frame = display.frame
-        var walls: Set<Direction> = []
+        var walls: Set<Side> = []
         for other in displays.displays where other.uuid != display.uuid
             && min(other.frame.maxY, frame.maxY) > max(other.frame.minY, frame.minY) {
             if abs(other.frame.maxX - frame.minX) < 1 { walls.insert(.left) }

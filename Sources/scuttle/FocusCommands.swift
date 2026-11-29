@@ -12,7 +12,11 @@ extension Dispatcher {
     static func focus(_ direction: Direction, boundaries: FocusBoundaries, action: BoundariesAction) -> Reply {
         AppState.shared.coordinator?.cancelRefocus()
         guard let coordinator = AppState.shared.coordinator,
-              let found = coordinator.command({ $0.focus(direction) ? $0.focused : nil }) else {
+              let found = coordinator.command({ workspace -> WindowID? in
+                  // Up and down have no neighbour in a strip: they go on to the boundary below.
+                  guard let side = direction.side, workspace.focus(side) else { return nil }
+                  return workspace.focused
+              }) else {
             return focusOnScreen(direction)
         }
         if let id = found { return focus(window: id) }
@@ -29,7 +33,8 @@ extension Dispatcher {
         case .fail:
             return .error("no window \(direction)")
         case .wrapAroundTheWorkspace:
-            guard let id = coordinator.command({ $0.focus(direction, wrapping: true) ? $0.focused : nil }) ?? nil else {
+            guard let side = direction.side,
+                  let id = coordinator.command({ $0.focus(side, wrapping: true) ? $0.focused : nil }) ?? nil else {
                 return .ok("no window to wrap around to")
             }
             return focus(window: id)
@@ -62,10 +67,11 @@ extension Dispatcher {
     }
 
     /// Enters a display from `direction`: the window at the edge facing where focus came from, or from above or
-    /// below, the focused one.
+    /// below, where a strip has no edge, the focused one.
     private static func enter(_ display: Display, from direction: Direction) -> Reply {
         let workspace = AppState.shared.coordinator?.workspace(on: display)
-        return focus(display, window: workspace?.edgeWindow(direction.opposite) ?? workspace?.focused ?? workspace?.windows.first)
+        let facing = direction.opposite.side.flatMap { workspace?.edgeWindow($0) }
+        return focus(display, window: facing ?? workspace?.focused ?? workspace?.windows.first)
     }
 
     /// Focuses `window`, or, with none, makes `display` the focused one until a window takes focus, and takes the

@@ -1,19 +1,18 @@
 import CoreGraphics
 
-/// Directional commands and resize. Each returns false when there was nothing to do.
+/// Commands that take a side, and resize. Each returns false when there was nothing to do.
 extension Workspace {
-    /// The window in `direction` from `id`: the column beside it. Up and down find none: the strip only runs
-    /// left to right.
-    public func neighbor(of id: WindowID, _ direction: Direction) -> WindowID? {
-        guard direction.orientation == .horizontal, let column = index(of: id) else { return nil }
-        let other = column + (direction.isForward ? 1 : -1)
+    /// The window beside `id` on `side`: the next column that way.
+    public func neighbor(of id: WindowID, _ side: Side) -> WindowID? {
+        guard let column = index(of: id) else { return nil }
+        let other = column + side.step
         return columns.indices.contains(other) ? columns[other].window : nil
     }
 
-    /// The window a trackpad swipe toward `direction` focuses: the column beside the focused one. Nil at the edge,
+    /// The window a trackpad swipe toward `side` focuses: the column beside the focused one. Nil at the edge,
     /// where the swipe is macOS's again.
-    public func swipeTarget(_ direction: Direction) -> WindowID? {
-        focused.flatMap { neighbor(of: $0, direction) }
+    public func swipeTarget(_ side: Side) -> WindowID? {
+        focused.flatMap { neighbor(of: $0, side) }
     }
 
     /// Swap two windows' places in the strip, each keeping its own width. Focus stays where it was.
@@ -25,13 +24,12 @@ extension Workspace {
         return true
     }
 
-    /// Move the focused window's column one step left or right, swapping it with its neighbour. Up and down do
-    /// nothing: a column is one window.
+    /// Move the focused window's column one step to `side`, swapping it with its neighbour.
     @discardableResult
-    public mutating func move(_ direction: Direction) -> Bool {
+    public mutating func move(_ side: Side) -> Bool {
         isFullscreen = false
-        guard direction.orientation == .horizontal, let focused, let column = index(of: focused) else { return false }
-        let other = column + (direction.isForward ? 1 : -1)
+        guard let focused, let column = index(of: focused) else { return false }
+        let other = column + side.step
         guard columns.indices.contains(other) else { return false }
         columns.swapAt(column, other)
         focus(focused)

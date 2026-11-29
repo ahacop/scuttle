@@ -109,11 +109,17 @@ struct ColumnModelTests {
         #expect(ws.columns.allSatisfy { $0.minimumWidth == nil && $0.maximumWidth == nil })
     }
 
-    @Test func `The strip has edges only left and right`() {
+    @Test func `The strip has an edge on each side`() {
         let ws = workspace(3)
         #expect(ws.edgeWindow(.left) == 1)
         #expect(ws.edgeWindow(.right) == 3)
-        #expect(ws.edgeWindow(.up) == nil)
-        #expect(ws.edgeWindow(.down) == nil)
+        #expect(workspace(0).edgeWindow(.left) == nil)
+    }
+
+    @Test func `Only left and right are sides of a strip`() {
+        #expect(Direction.left.side == .left)
+        #expect(Direction.right.side == .right)
+        #expect(Direction.up.side == nil)
+        #expect(Direction.down.side == nil)
     }
 }
