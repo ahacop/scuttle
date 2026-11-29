@@ -41,7 +41,8 @@ struct ConfigTests {
         #expect(try main[KeyCombo("alt-r")]?.commands == ["switch-preset-column-width"])
         #expect(try main[KeyCombo("alt-f")]?.commands == ["maximize-column"])
         #expect(try main[KeyCombo("alt-shift-f")]?.commands == ["fullscreen"])
-        #expect(main.count == 25)
+        #expect(try main[KeyCombo("alt-o")]?.commands == ["overview"])
+        #expect(main.count == 26)
         #expect(!config.blockNativeFullscreen, "macOS full screen is left alone unless asked")
     }
 

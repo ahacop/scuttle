@@ -50,6 +50,10 @@ extension Command {
                 + "With both, apply the one after the one that describes the window now, so 'layout floating tiling' toggles."),
         Doc(syntax: "fullscreen",
             description: "Toggle the focused window filling the workspace, over the strip. The strip is kept."),
+        Doc(syntax: "overview",
+            description: "Show every workspace on the focused display zoomed out, one row each, top to bottom, to pick "
+                + "a window from: arrows or h j k l to move, Return to switch to it, Esc or overview again to close. "
+                + "Window images need Screen Recording; without it, windows show as their apps' icons."),
         Doc(syntax: "balance-sizes",
             description: "Give every column on the workspace the default width."),
         Doc(syntax: "clear-minimum-sizes",

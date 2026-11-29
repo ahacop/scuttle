@@ -16,6 +16,8 @@ Check claims about features against this list and the docs, not against other ti
   (or `fullscreen-width` of it) and stays on it. **macOS native full screen is not a layout**: by default such a
   window is left on its full-screen Space, outside every workspace, with no column until it comes back. With
   `block-native-fullscreen = true` it is put back on its workspace and shown with `fullscreen` instead.
+- `overview` shows every workspace on the focused display zoomed out, one row each, to pick a window from. It is a
+  scuttle panel drawn from scuttle's model and ScreenCaptureKit images, not Mission Control.
 - Width is the only size a command changes: `switch-preset-column-width`, `maximize-column`, `resize width ±n`,
   `balance-sizes`, and dragging a window's left or right edge.
 - Columns are reordered with `move left|right` and by dragging a window onto another column.

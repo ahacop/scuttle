@@ -22,6 +22,8 @@ public enum Command: Equatable, Sendable {
     /// Float or tile the window, or both to toggle: the one after the one that describes it now wins.
     case layout([LayoutName])
     case fullscreen
+    /// Every workspace on the focused display, zoomed out, to pick a window from.
+    case overview
     /// Step the focused column through the preset widths, as niri's `switch-preset-column-width`.
     case switchPresetColumnWidth
     /// Widen the focused column to the whole screen, or give it back its width, as niri's `maximize-column`.

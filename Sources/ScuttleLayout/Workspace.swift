@@ -173,6 +173,16 @@ public struct Workspace: Equatable, Sendable {
     /// Frames and stacking for every window. A fullscreen window covers the bounds minus outer gaps, narrowed to
     /// `fullscreenWidth` and centred, and comes first; a lone window uses `loneWindowWidth` when set.
     /// Scrolled-out windows are parked where macOS lets them be, see `parked(_:)`.
+    /// As `layout()`, with the columns out of view where the strip has them rather than parked against the display's
+    /// edges, each `peek` showing: what the overview draws, so each column is in its own place.
+    public func unparkedLayout() -> Layout {
+        var result = layout()
+        for (id, frame) in stripLayout().frames where id != fullscreen && result.frames[id] == parked(frame) {
+            result.frames[id] = frame
+        }
+        return result
+    }
+
     public func layout() -> Layout {
         var result = stripLayout()
         result.frames = result.frames.mapValues(parked)

@@ -12,6 +12,10 @@ final class HotkeyEngine {
     private var bindings: [KeyPress: KeyBinding] = [:]
     private var sides = ModifierSides()
     var enabled = true
+    /// While set, every other key goes here instead of to the apps, on the main queue: the overview's keys. A key bound
+    /// to `overview` still runs its commands, so the overview's own key closes it, and one with Cmd held goes to macOS,
+    /// so Cmd-Tab and Cmd-Q work whatever the overview is doing.
+    var capture: ((CGEvent) -> Void)?
     private let tap = EventTap(mask: CGEventMask(1 << CGEventType.keyDown.rawValue))
 
     /// `onCommands` is called on the main queue with the binding's commands, in order.
@@ -43,6 +47,12 @@ final class HotkeyEngine {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             tap.reenable()
             return Unmanaged.passUnretained(event)
+        }
+        if type == .keyDown, let capture, enabled, !event.flags.contains(.maskCommand),
+           commands(for: event)?.contains(where: { $0.command == .overview }) != true {
+            guard let copy = event.copy() else { return nil }
+            DispatchQueue.main.async { capture(copy) }
+            return nil
         }
         guard type == .keyDown, let commands = commands(for: event) else { return Unmanaged.passUnretained(event) }
         // Run the commands after the callback returns, so slow commands never time the tap out.

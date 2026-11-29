@@ -81,6 +81,16 @@ struct ScrollingGeometryTests {
         #expect(frames[4]!.minX == 1000, "peek showing, in the right gutter")
     }
 
+    @Test func `Unparked, every column out of view keeps its own place in the strip`() {
+        var ws = strip(5)
+        ws.focus(1)
+        let parked = ws.layout().frames, unparked = ws.unparkedLayout().frames, strip = ws.stripLayout().frames
+        // Parked, the two wholly past the right edge lie on top of each other.
+        #expect(parked[4]!.minX == parked[5]!.minX)
+        #expect((1...5).allSatisfy { unparked[WindowID($0)] == strip[WindowID($0)] })
+        #expect(Set((1...5).map { unparked[WindowID($0)]!.minX }).count == 5)
+    }
+
     @Test func `Columns keep an inner gap from the slivers`() {
         var ws = strip(4, gaps: Gaps(all: 10))
         ws.focus(2)

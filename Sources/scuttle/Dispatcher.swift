@@ -88,6 +88,8 @@ enum Dispatcher {
             return try onWorkspace("resize width \(delta)") { $0.resize(by: CGFloat(delta)) }
         case .fullscreen:
             return try onWorkspace("fullscreen") { $0.toggleFullscreen(); return true }
+        case .overview:
+            return Overview.shared.toggle()
         case .switchPresetColumnWidth:
             return try onWorkspace("switch-preset-column-width") { $0.switchPresetColumnWidth() }
         case .maximizeColumn:
@@ -147,6 +149,11 @@ enum Dispatcher {
             throw Refusal("workspace \(n) has no Space; see `scuttle doctor`")
         }
         return (space, display)
+    }
+
+    /// `show` for the overview: workspace `n` on screen, `landed` run once it shows.
+    static func showWorkspace(_ n: WorkspaceNumber, landed: @escaping () -> Void) throws(Refusal) {
+        _ = try show(n, landed: landed)
     }
 
     /// Puts workspace `n` on screen on its display and gives that display focus. `landed` runs once it shows, in

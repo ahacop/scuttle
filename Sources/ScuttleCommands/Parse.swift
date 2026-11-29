@@ -78,6 +78,8 @@ extension Command {
             return .layout(layouts)
         case "fullscreen":
             return none ? .fullscreen : nil
+        case "overview":
+            return none ? .overview : nil
         case "switch-preset-column-width":
             return none ? .switchPresetColumnWidth : nil
         case "maximize-column":

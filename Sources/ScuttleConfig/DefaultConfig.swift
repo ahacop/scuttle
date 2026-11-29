@@ -134,5 +134,6 @@ extension Config {
     mod-f = 'maximize-column'
     mod-shift-f = 'fullscreen'
     mod-v = 'layout floating tiling'
+    mod-o = 'overview'
     """
 }

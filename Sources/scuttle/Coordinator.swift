@@ -333,6 +333,11 @@ final class Coordinator {
         workspaces[space]?.layout().frames ?? [:]
     }
 
+    /// As `plannedFrames`, with the columns out of view where the strip has them, not parked at the display's edges.
+    func stripFrames(on space: SpaceID) -> [WindowID: CGRect] {
+        workspaces[space]?.unparkedLayout().frames ?? [:]
+    }
+
     /// What the config says of the Space's workspace, by its current number, on the display it is on now.
     func layout(for space: SpaceID) -> WorkspaceLayout {
         config.layout(forWorkspace: AppState.shared.numbers.number(of: space),

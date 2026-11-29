@@ -26,6 +26,7 @@ The same commands are used in key bindings, rules, hooks, the menu and
 | `maximize-column` | Make the focused column as wide as the display. Run it again to restore the previous width. The other columns stay in the strip. |
 | `layout <floating\|tiling>... [--window-id <id>]` | Float the window, or tile it in a new column. Use `layout floating tiling` to switch between the two. |
 | `fullscreen` | Show the focused window over the whole workspace, or turn that off. This is not macOS full screen. Its width is set by [`fullscreen-width`](configuration.md#top-level). |
+| `overview` | Show every workspace on the focused display zoomed out, one row each, top to bottom, as in niri, to pick a window from. Arrows or `h` `j` `k` `l` move, Return or space switches to the window and focuses it, Esc or `overview` again closes. A click picks; a click outside the workspaces closes. Window images need Screen Recording; without it, windows show as their apps' icons. |
 | `balance-sizes` | Set every column to `column-width`. |
 | `clear-minimum-sizes` | Clear the recorded minimum window sizes and lay out every workspace again. |
 | `reload-config` | Reload the config file. |
