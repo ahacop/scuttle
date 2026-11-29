@@ -28,6 +28,8 @@ final class FrameApplier {
         scheduler = FrameScheduler(
             beforeBatch: { pid in Self.suppressEnhancedUI(pid) },
             // All zeros: the app has not told the window server its windows' limits yet.
+            // A window whose app locks its size refuses every size: that is no minimum.
+            learnsMinimum: { job in !SizeLock.applies(to: job.pid) },
             unsure: { id in
                 scuttle_window_size_limits([NSNumber(value: id.rawValue)])[NSNumber(value: id.rawValue)]?.allSatisfy { $0.doubleValue == 0 } ?? false
             },
@@ -42,7 +44,7 @@ final class FrameApplier {
             },
             resize: { [unowned self] job in
                 guard let permit = writes.permit else { return }
-                withElement(pid: job.pid, id: job.id) { resize(job.frame.size, of: $0, permit: permit) }
+                withElement(pid: job.pid, id: job.id) { resize(job.frame.size, of: $0, pid: job.pid, permit: permit) }
             },
             stepsWriteChanges: AnimationTuning.shared.stepsWriteChanges
         )
@@ -89,7 +91,7 @@ final class FrameApplier {
     /// Forgets a process that quit: its elements and its queue, so a new process given the same pid starts afresh.
     func forget(pid: pid_t) {
         lock.withLock { elements = elements.filter { $0.key.pid != pid } }
-        Self.locksSizeLock.withLock { Self.locksSizeByPid[pid] = nil }
+        SizeLock.forget(pid: pid)
         scheduler.forget(pid: pid)
     }
 
@@ -270,11 +272,13 @@ final class FrameApplier {
     // Size, position, size: the first size lets a window near the screen edge move, the second
     // fixes the size if the move clamped it. Stops at an invalid element, which takes no writes.
     private func write(_ frame: CGRect, to element: AXUIElement, pid: pid_t, permit: FrameWrites.Permit) -> AXError {
+        // An app that locks its window's size while it is active is left for a moment, written, and come back to.
+        return SizeLock.resizing(element, of: pid, to: frame.size) { writeAttributes(frame, to: element, permit: permit) }
+    }
+
+    private func writeAttributes(_ frame: CGRect, to element: AXUIElement, permit: FrameWrites.Permit) -> AXError {
         var size = frame.size, origin = frame.origin
         let sizeValue = AXValueCreate(.cgSize, &size)!, originValue = AXValueCreate(.cgPoint, &origin)!
-        // An app that locks its window's size while it is active is left for a moment, written, and come back to.
-        let steppedAside = Self.stepAside(from: pid, element, toResizeTo: frame.size)
-        defer { if steppedAside { Self.stepBack(to: pid) } }
         for (attribute, value) in [(kAXSizeAttribute, sizeValue), (kAXPositionAttribute, originValue), (kAXSizeAttribute, sizeValue)] {
             guard writes.allows(permit) else { return .success }
             let start = CACurrentMediaTime()
@@ -285,55 +289,6 @@ final class FrameApplier {
         return .success
     }
 
-    /// Apps whose windows take no size while the app is active. VMware Fusion makes its window fixed while its
-    /// guest has the keyboard: Accessibility then calls the size not settable, and macOS has no other way to
-    /// resize another app's window. The window takes a size again as soon as another app is active.
-    private static let locksSizeWhileActive: Set<String> = ["com.vmware.fusion"]
-    /// How long such an app is given to unlock its window once it is no longer active. It took VMware about 65 ms.
-    private static let unlockTimeout: CFTimeInterval = 0.4
-
-    /// Activates scuttle in place of such an app when its window needs another size and will not take one, and
-    /// waits for the window to take sizes. True when the app is to be activated again after the write.
-    private static func stepAside(from pid: pid_t, _ element: AXUIElement, toResizeTo size: CGSize) -> Bool {
-        guard locksSize(pid), !sizeSettable(element) else { return false }
-        var value: CFTypeRef?
-        var current = CGSize.zero
-        guard AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &value) == .success, let value,
-              AXValueGetValue(value as! AXValue, .cgSize, &current),
-              abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1,
-              onMain({ NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }) else { return false }
-        // Not AppKit's activation: macOS declines that for an app the user is not interacting with, as when the
-        // write comes from a command sent to the socket or from scuttle starting, and the window stayed locked.
-        _ = scuttle_make_self_front()
-        let start = CACurrentMediaTime()
-        while !sizeSettable(element), CACurrentMediaTime() - start < unlockTimeout { usleep(5_000) }
-        let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
-        log("frames: \(name) locks its window's size while active; left it for "
-            + "\(Int((CACurrentMediaTime() - start) * 1000)) ms to resize it" + (sizeSettable(element) ? "" : ", and it stayed locked"))
-        return true
-    }
-
-    /// Whether the process is one of `locksSizeWhileActive`, asked once per process: this is on the way of every
-    /// write, and a glide that resizes a window writes it on every frame.
-    private static func locksSize(_ pid: pid_t) -> Bool {
-        if let known = locksSizeLock.withLock({ locksSizeByPid[pid] }) { return known }
-        let locks = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier.map(locksSizeWhileActive.contains) ?? false
-        locksSizeLock.withLock { locksSizeByPid[pid] = locks }
-        return locks
-    }
-
-    private static let locksSizeLock = NSLock()
-    nonisolated(unsafe) private static var locksSizeByPid: [pid_t: Bool] = [:]
-
-    private static func stepBack(to pid: pid_t) {
-        onMain { _ = NSRunningApplication(processIdentifier: pid)?.activate() }
-    }
-
-    private static func sizeSettable(_ element: AXUIElement) -> Bool {
-        var settable: DarwinBoolean = false
-        return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success && settable.boolValue
-    }
-
     private func move(_ origin: CGPoint, to element: AXUIElement, permit: FrameWrites.Permit) -> AXError {
         guard writes.allows(permit) else { return .success }
         var origin = origin
@@ -342,12 +297,15 @@ final class FrameApplier {
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
     }
 
-    private func resize(_ size: CGSize, of element: AXUIElement, permit: FrameWrites.Permit) -> AXError {
+    private func resize(_ size: CGSize, of element: AXUIElement, pid: pid_t, permit: FrameWrites.Permit) -> AXError {
         guard writes.allows(permit) else { return .success }
         var size = size
         let start = CACurrentMediaTime()
         defer { Self.trace("resize", start) }
-        return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+        // A step of a glide gives a size-locking app's window its size as a full write does.
+        return SizeLock.resizing(element, of: pid, to: size) {
+            AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+        }
     }
 
     /// With `SCUTTLE_AX_LOG` set to a path, each frame write's duration is appended there, for scripts/anim:

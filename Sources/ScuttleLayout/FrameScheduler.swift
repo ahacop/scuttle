@@ -54,6 +54,7 @@ public final class FrameScheduler: @unchecked Sendable {
     private let stepsWriteChanges: Bool
     private let alive: (Int32) -> Bool
     private let unsure: (WindowID) -> Bool
+    private let learnsMinimum: (FrameJob) -> Bool
 
     private let lock = NSLock()
     private var apps: [Int32: App] = [:]
@@ -68,10 +69,12 @@ public final class FrameScheduler: @unchecked Sendable {
     /// `prepare` runs once per process before its first write; `read`, `write`, `move` (position only) and
     /// `resize` (size only) run on that process's queue. `beforeBatch` refreshes app state before every nonempty drain.
     /// `alive` says whether a process is still running. `unsure` says whether nothing is known yet of how small a
-    /// window goes, so that a refusal is worth confirming at once: see `confirm`.
+    /// window goes, so that a refusal is worth confirming at once: see `confirm`. `learnsMinimum` says whether a
+    /// window's refusals count at all: not for one whose app refuses every size at times, for a reason of its own.
     public init(settle: TimeInterval = 0.1, prepare: @escaping (Int32) -> Void = { _ in },
                 beforeBatch: @escaping (Int32) -> Void = { _ in },
                 alive: @escaping (Int32) -> Bool = { kill($0, 0) == 0 || errno == EPERM },
+                learnsMinimum: @escaping (FrameJob) -> Bool = { _ in true },
                 unsure: @escaping (WindowID) -> Bool = { _ in false },
                 read: @escaping (FrameJob) -> CGRect?, write: @escaping (FrameJob) -> Void,
                 move: ((FrameJob) -> Void)? = nil, resize: ((FrameJob) -> Void)? = nil, stepsWriteChanges: Bool = false) {
@@ -80,6 +83,7 @@ public final class FrameScheduler: @unchecked Sendable {
         self.beforeBatch = beforeBatch
         self.alive = alive
         self.unsure = unsure
+        self.learnsMinimum = learnsMinimum
         self.read = read
         self.write = write
         self.move = move ?? write
@@ -302,7 +306,7 @@ public final class FrameScheduler: @unchecked Sendable {
                          live: (FrameJob) -> Bool) {
         let probes: [(index: Int, job: FrameJob)] = retried.compactMap { i in
             var job = results[i].job
-            guard live(job), unsure(job.id) else { return nil }
+            guard live(job), learnsMinimum(job), unsure(job.id) else { return nil }
             let refusal: Refusal? = lock.withLock {
                 guard !snapping.contains(job.id), let refusal = candidates[job.id] else { return nil }
                 let known = minimums[job.id] ?? .zero
@@ -355,6 +359,7 @@ public final class FrameScheduler: @unchecked Sendable {
     /// it can be.
     private func recordMinimum(_ result: FrameResult, stepSizes: Set<CGSize>) {
         let id = result.job.id
+        guard learnsMinimum(result.job) else { return lock.withLock { candidates[id] = nil } }
         guard let got = result.got else { return }
         guard abs(got.minX - result.job.frame.minX) <= 2, abs(got.minY - result.job.frame.minY) <= 2,
               !stepSizes.contains(got.size) else { return lock.withLock { candidates[id] = nil } }

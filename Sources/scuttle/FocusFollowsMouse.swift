@@ -109,6 +109,8 @@ final class HoverFocus {
 
     /// An activation that is not hover's own cancels any hover and parks it.
     private func activated(_ pid: pid_t) {
+        // Not the user's doing: scuttle stepping aside from an app to resize its window, and back.
+        if SizeLock.causedActivation(of: pid) { return }
         if let own = ownActivation, own.pid == pid, uptime() - own.at < ownActivationWindow {
             ownActivation = nil
             return

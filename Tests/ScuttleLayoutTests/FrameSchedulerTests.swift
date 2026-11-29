@@ -26,11 +26,12 @@ private final class FakeWindows: @unchecked Sendable {
 
     func writes(to id: WindowID) -> [CGRect] { lock.withLock { writes.filter { $0.0 == id }.map(\.1) } }
 
-    func scheduler() -> FrameScheduler {
+    func scheduler(learnsMinimum: @escaping (FrameJob) -> Bool = { _ in true }) -> FrameScheduler {
         FrameScheduler(
             settle: 0,
             prepare: { pid in self.lock.withLock { self.prepared.append(pid) } },
             alive: { pid in !self.dead.contains(pid) },
+            learnsMinimum: learnsMinimum,
             read: { job in self.lock.withLock { self.frames[job.id] } },
             write: { job in
                 self.holds[job.id]?.wait()
@@ -228,6 +229,17 @@ struct FrameSchedulerTests {
         let fake = FakeWindows()
         let results = submitAndWait(fake.scheduler(), [job(1, 10, 0), job(2, 20, 0), job(3, 30, 0)])
         #expect(results.map(\.job.id) == [10, 20, 30])
+    }
+
+    @Test func `A window whose refusals do not count is never given a minimum`() {
+        // As for an app that locks its window's size at times: it refuses every size then, whatever is asked.
+        let fake = FakeWindows(minWidths: [10: 574, 20: 574])
+        let scheduler = fake.scheduler(learnsMinimum: { $0.pid != 1 })
+        for width: CGFloat in [300, 200, 100] {
+            let results = submitAndWait(scheduler, [job(1, 10, 0, width: width), job(2, 20, 0, width: width)])
+            #expect(results.first { $0.job.id == 10 }?.retried == true, "it is still written again, like any window that missed")
+        }
+        #expect(scheduler.minimumSizes == [20: CGSize(width: 574, height: 0)], "only the other process's window")
     }
 
     @Test func `Refused size is retried once and recorded as minimum when another size is refused the same`() {

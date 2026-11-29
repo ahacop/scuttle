@@ -122,10 +122,10 @@ final class Animator: NSObject {
             for (id, target) in targets {
                 if entries[id] != nil {
                     let from = entries[id]!.animation.frame
-                    entries[id]!.animation.retarget(target, snapsSize: snapsLocked(from: from, to: target))
+                    entries[id]!.animation.retarget(target, snapsSize: snapsLocked(from: from, to: target, pid: entries[id]!.pid))
                     entries[id]!.key = key
                 } else if let start = starts[id], let pid = pids[id], !restingLocked(id, at: start, for: target) {
-                    entries[id] = Entry(animation: FrameAnimation(from: start, to: target, snapsSize: snapsLocked(from: start, to: target)),
+                    entries[id] = Entry(animation: FrameAnimation(from: start, to: target, snapsSize: snapsLocked(from: start, to: target, pid: pid)),
                                         pid: pid, key: key, start: start)
                 }
             }
@@ -140,8 +140,11 @@ final class Animator: NSObject {
     /// with `resize = 'instant'`, and with `tuning.snapResizeWithin` when the size changes by no more than that.
     /// A size on a glide is a redraw for the app on every frame, and two columns trading places are a few points
     /// apart in width: each was redrawn twelve times over to change by eight points while it crossed the screen.
-    private func snapsLocked(from: CGRect, to target: CGRect) -> Bool {
-        if snapsSize { return true }
+    ///
+    /// A window whose app locks its size while active always takes its size at once: each new size means stepping
+    /// aside from the app, and on every frame that would trade the keyboard back and forth. See SizeLock.swift.
+    private func snapsLocked(from: CGRect, to target: CGRect, pid: pid_t) -> Bool {
+        if snapsSize || SizeLock.applies(to: pid) { return true }
         let change = max(abs(target.width - from.width), abs(target.height - from.height))
         return change > 0 && change <= tuning.snapResizeWithin
     }

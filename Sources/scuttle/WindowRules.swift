@@ -21,16 +21,18 @@ extension Coordinator {
         }
         let subrole = axString(element, kAXSubroleAttribute)
         let kind = windowKind(subrole: subrole) ?? .panel
-        var resizable: DarwinBoolean = false
-        AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &resizable)
+        var settable: DarwinBoolean = false
+        AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable)
+        // A window whose app locks its size while active can be resized all the same. See SizeLock.swift.
+        let resizable = settable.boolValue || SizeLock.applies(toBundleID: window.bundleID)
         let title = axString(element, kAXTitleAttribute) ?? ""
         let identifier = axString(element, "AXIdentifier").flatMap { $0.isEmpty ? nil : $0 }
         var minimized: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &minimized)
-        let unsettled = Self.isUnsettled(subrole: subrole, kind: kind, resizable: resizable.boolValue,
+        let unsettled = Self.isUnsettled(subrole: subrole, kind: kind, resizable: resizable,
                                          minimized: (minimized as? NSNumber)?.boolValue ?? false)
         if awaitClassification(window.id, unsettled: unsettled) { return nil }
-        return classify(window, kind: kind, resizable: resizable.boolValue, title: title, identifier: identifier,
+        return classify(window, kind: kind, resizable: resizable, title: title, identifier: identifier,
                         lacksFullscreen: lacksFullscreen(element, bundleID: window.bundleID))
     }
 

@@ -80,6 +80,8 @@ enum ActivationFollower {
             let name = app.localizedName ?? "?"
             let follow = AppState.shared.config.followAppActivation
             guard AppState.shared.enabled, follow.enabled else { return }
+            // Scuttle stepping aside from an app to resize its window, and back: no one chose either.
+            guard !SizeLock.causedActivation(of: app.processIdentifier) else { return }
             guard follow.follows(bundleID: app.bundleIdentifier) else { return log("activate \(name): not followed, excluded by config") }
             guard uptime() >= pausedUntil else { return log("activate \(name): not followed, following is paused") }
             guard !isArrivalActivation() else { return log("activate \(name): not followed, macOS activated it on arrival") }

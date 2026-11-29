@@ -47,7 +47,10 @@ func allWindowIDs() -> [WindowID] {
     scuttle_all_window_ids().compactMap { WindowID(nonZero: $0.uint32Value) }
 }
 
-/// The front app's frontmost document window on a current Space, nil if there is none.
+/// The front app's frontmost document window on a current Space, nil if there is none. While scuttle has made
+/// itself the front app to resize a window whose app locks its size, the window that had focus then still has it:
+/// see SizeLock.swift. Main thread.
 func frontDocumentWindow() -> WindowID? {
-    WindowID(nonZero: scuttle_border_focused_window())
+    if let held = SizeLock.heldFocus() { return held.window }
+    return WindowID(nonZero: scuttle_border_focused_window())
 }
