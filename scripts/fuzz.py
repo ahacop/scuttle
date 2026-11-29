@@ -249,18 +249,18 @@ class Fuzzer:
         return self.cli("debug", "ax-unminimize", twin["id"])
 
     def command(self, s):
-        d = self.rng.choice(["left", "right", "up", "down"])
+        d, side = self.rng.choice(["left", "right", "up", "down"]), self.rng.choice(["left", "right"])
         return self.cli(*self.rng.choice([
-            ["focus", d], ["focus", d, "--wrap-around"], ["move", d], ["join-with", d], ["layout", "accordion"],
-            ["layout", "tiles"], ["layout", "floating", "tiling"], ["fullscreen"], ["balance-sizes"],
-            ["resize", "smart", self.rng.choice(["+50", "-50", "+120", "-120"])], ["flatten-workspace-tree"], ["retile"],
+            ["focus", d], ["focus", side], ["focus", side, "--wrap-around"], ["move", side], ["move", side],
+            ["layout", "floating", "tiling"], ["fullscreen"], ["balance-sizes"], ["switch-preset-column-width"],
+            ["maximize-column"], ["resize", "width", self.rng.choice(["+50", "-50", "+120", "-120"])],
         ]))
 
     def burst(self, s):
         """Several commands back to back, each landing while the last one's animation is still under way,
         as when flipping between windows: animations retarget, and final writes race steps."""
-        cmds = [["focus", "left"], ["focus", "right"], ["layout", "accordion"], ["layout", "tiles"], ["move", "left"],
-                ["move", "right"], ["resize", "smart", "+80"], ["resize", "smart", "-80"]]
+        cmds = [["focus", "left"], ["focus", "right"], ["switch-preset-column-width"], ["maximize-column"],
+                ["move", "left"], ["move", "right"], ["resize", "width", "+80"], ["resize", "width", "-80"]]
         for _ in range(self.rng.randint(3, 8)):
             self.cli(*self.rng.choice(cmds))
             time.sleep(self.rng.choice([0, 0.02, 0.05]))
@@ -312,12 +312,12 @@ class Fuzzer:
         minimums = {int(k) for k in s["minimum-sizes"]}
         for t in s["layouts"]:
             for id in t["windows"]:
-                if id in owner: v[("c-two-trees", id)] = f"window {id} is in the trees of Spaces {owner[id]} and {t['space']}"
+                if id in owner: v[("c-two-trees", id)] = f"window {id} is in the strips of Spaces {owner[id]} and {t['space']}"
                 owner[id], w, expected = t["space"], windows.get(id), t["expected"][str(id)]
                 if not w or not w["live-frame"]:
-                    v[("c-gone", id)] = f"window {id} is in the tree of Space {t['space']} but does not exist"
+                    v[("c-gone", id)] = f"window {id} is in the strip of Space {t['space']} but does not exist"
                 elif w["live-space"] != t["space"]:
-                    v[("c-wrong-space", id)] = f"window {id} ({w['app']}) is in the tree of Space {t['space']} but on {w['live-space']}"
+                    v[("c-wrong-space", id)] = f"window {id} ({w['app']}) is in the strip of Space {t['space']} but on {w['live-space']}"
                 elif t["space"] in current and id not in minimums and w["bundle-id"] in APPS and not close(w["live-frame"], expected):
                     v[("a-frame", id)] = f"window {id} ({w['app']}) is at {w['live-frame']}, expected {expected}"
             if t["space"] not in current: continue
@@ -357,7 +357,7 @@ class Fuzzer:
         if sa["current"] != sb["current"]:
             v[("shift-space", 0)] = f"the current Space changed while idle: {sa['current']} -> {sb['current']}"
         if sa["trees"] != sb["trees"]:
-            v[("shift-tree", 0)] = "a tree changed while idle"
+            v[("shift-tree", 0)] = "a strip changed while idle"
         for id in sa["frames"].keys() & sb["frames"].keys():
             if close(sa["frames"][id], sa["expected"][id]) and not close(sa["frames"][id], sb["frames"][id]):
                 v[("shift-frame", id)] = f"tiled window {id} moved while idle: {sa['frames'][id]} -> {sb['frames'][id]}"
@@ -483,12 +483,12 @@ def overlap(a, b, by=2):
 
 
 def summary(s):
-    """The current Spaces, focus, trees by Space, and the live and expected frames of tiled windows on screen."""
+    """The current Spaces, focus, strips by Space, and the live and expected frames of tiled windows on screen."""
     current = {d["current-space"] for d in s["displays"]}
     live = {w["id"]: w["live-frame"] for w in s["windows"]}
     shown = [t for t in s["layouts"] if t["space"] in current]
     return {"current": [d["current-space"] for d in s["displays"]], "focused": s["focused"],
-            "trees": {t["space"]: (t["mode"], t["windows"], t["fullscreen"]) for t in s["layouts"] if t["windows"]},
+            "trees": {t["space"]: (t["windows"], t["fullscreen"]) for t in s["layouts"] if t["windows"]},
             "frames": {i: live[i] for t in shown for i in t["windows"] if live.get(i)},
             "expected": {i: t["expected"][str(i)] for t in shown for i in t["windows"]}}
 
@@ -498,7 +498,7 @@ def diff(a, b):
     lines = [f"{k}: {sa[k]} -> {sb[k]}" for k in ("current", "focused") if sa[k] != sb[k]]
     for space in sorted(sa["trees"].keys() | sb["trees"].keys()):
         if sa["trees"].get(space) != sb["trees"].get(space):
-            lines.append(f"tree {space}: {sa['trees'].get(space)} -> {sb['trees'].get(space)}")
+            lines.append(f"strip {space}: {sa['trees'].get(space)} -> {sb['trees'].get(space)}")
     for id in sorted(sa["frames"].keys() | sb["frames"].keys()):
         fa, fb = sa["frames"].get(id), sb["frames"].get(id)
         if fa is None or fb is None or not close(fa, fb): lines.append(f"frame {id}: {fa} -> {fb}")

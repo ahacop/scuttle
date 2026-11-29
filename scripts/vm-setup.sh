@@ -1,7 +1,8 @@
 #!/bin/bash
 # Rebuild the scuttle Tart VM from the base template and replay the test setup.
 set -u
-SSH_OPTS="-i $HOME/.ssh/id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/scuttle-known-hosts"
+KEY="${SCUTTLE_VM_KEY:-$(ls ~/.ssh/id_ed25519 ~/.ssh/id_rsa 2>/dev/null | head -1)}"
+SSH_OPTS="-i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/scuttle-known-hosts"
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
 pkill -9 -f 'MacOS/tart run --no-graphics --no-clipboard scuttle' 2>/dev/null; sleep 3
@@ -11,7 +12,7 @@ log "cloned"
 nohup tart run --no-graphics --no-clipboard scuttle > /tmp/scuttle-vm.log 2>&1 &
 sleep 5
 for i in $(seq 1 60); do tart exec scuttle /usr/bin/true >/dev/null 2>&1 && { log "guest agent up after ${i}x5s"; break; }; sleep 5; done
-pub="$(cat ~/.ssh/id_rsa.pub)"
+pub="$(cat "$KEY.pub")"
 tart exec scuttle /bin/zsh -lc "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && (grep -qxF '$pub' ~/.ssh/authorized_keys || echo '$pub' >> ~/.ssh/authorized_keys) && chmod 600 ~/.ssh/authorized_keys" && log "key installed"
 IP=$(tart ip scuttle --wait 120); log "ip=$IP"
 for i in $(seq 1 30); do ssh $SSH_OPTS -o ConnectTimeout=5 admin@$IP true 2>/dev/null && { log "ssh up after ${i}x5s"; break; }; sleep 5; done

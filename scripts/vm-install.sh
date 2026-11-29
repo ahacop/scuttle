@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 IP="$(tart ip scuttle)"
-SSH_OPTS=(-i ~/.ssh/id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/scuttle-known-hosts)
+KEY="${SCUTTLE_VM_KEY:-$(ls ~/.ssh/id_ed25519 ~/.ssh/id_rsa 2>/dev/null | head -1)}"
+SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/tmp/scuttle-known-hosts)
 
 ssh "${SSH_OPTS[@]}" "admin@$IP" 'pkill -f scuttle.app; mkdir -p ~/Applications && rm -rf ~/Applications/scuttle.app'
 scp -rq "${SSH_OPTS[@]}" build/scuttle.app "admin@$IP:Applications/"
