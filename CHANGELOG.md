@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- scuttle is built for Apple silicon only. 0.13 was the last release for Intel Macs: Check for Updates no longer offers them a new version, and Homebrew installs it on Apple silicon alone.
+
 ## 0.13
 
 - The menu has an About scuttle item, with the version beside it, just above Check for Updates. It opens macOS's About panel with the version, the build and a link to the manual.

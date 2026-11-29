@@ -41,8 +41,8 @@ bugs.
 
 ## Requirements
 
-- macOS 15 or later, on Apple silicon or Intel. Intel Macs are supported up to
-  macOS 26.
+- macOS 15 or later, on Apple silicon. 0.13 was the last release for Intel
+  Macs.
 - Accessibility permission. You are asked for it the first time scuttle is opened.
 
 ## Install

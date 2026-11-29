@@ -23,13 +23,13 @@ args = sys.argv[1:]
 with open("commands.jsonl", "a") as log:
     log.write(json.dumps([name, *args]) + "\n")
 if name == "swift":
-    universal = args.count("--arch") == 2
-    path = pathlib.Path(".build/out/universal" if universal else ".build/native")
+    archs = [args[i + 1] for i, a in enumerate(args) if a == "--arch"]
+    path = pathlib.Path(".build/out/" + "_".join(archs) if archs else ".build/native")
     if "--show-bin-path" in args:
         print(path.resolve())
     else:
         path.mkdir(parents=True, exist_ok=True)
-        (path / "scuttle").write_text("arm64 x86_64" if universal else "arm64")
+        (path / "scuttle").write_text(" ".join(archs) or "arm64")
 elif name == "lipo":
     if args[0] == "-archs":
         archs = pathlib.Path(args[1]).read_text().split()
@@ -64,8 +64,8 @@ elif name == "ditto":
     elif args[0] == "-x":
         with zipfile.ZipFile(args[-2]) as archive:
             archive.extractall(args[-1])
-        if os.environ.get("THIN_ARCHIVE"):
-            (pathlib.Path(args[-1]) / "scuttle.app/Contents/MacOS/scuttle").write_text("arm64")
+        if os.environ.get("INTEL_ARCHIVE"):
+            (pathlib.Path(args[-1]) / "scuttle.app/Contents/MacOS/scuttle").write_text("arm64 x86_64")
     else:
         shutil.copytree(args[0], args[1])
 elif name == "git":
@@ -114,15 +114,16 @@ class PackagingTests(unittest.TestCase):
     def commands(self):
         return [json.loads(line) for line in (self.root / "commands.jsonl").read_text().splitlines()]
 
-    def test_release_uses_matching_universal_build_and_lookup_flags(self):
+    def test_release_builds_for_apple_silicon_alone_with_matching_lookup_flags(self):
         result = self.run_script("bundle.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         builds = [cmd for cmd in self.commands() if cmd[0] == "swift"]
         self.assertEqual(builds, [
-            ["swift", "build", "-c", "release", "--jobs", "4", "--arch", "arm64", "--arch", "x86_64"],
-            ["swift", "build", "-c", "release", "--jobs", "4", "--arch", "arm64", "--arch", "x86_64", "--show-bin-path"],
+            ["swift", "build", "-c", "release", "--jobs", "4", "--arch", "arm64"],
+            ["swift", "build", "-c", "release", "--jobs", "4", "--arch", "arm64", "--show-bin-path"],
         ])
-        self.assertEqual(len([c for c in self.commands() if c[0] == "lipo"]), 12)
+        # scuttle's executable read once, each of Sparkle's five checked for arm64.
+        self.assertEqual(len([c for c in self.commands() if c[0] == "lipo"]), 6)
 
     def test_debug_stays_native(self):
         result = self.run_script("bundle.sh", "--debug")
@@ -131,7 +132,7 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue(all("--arch" not in cmd and "debug" in cmd for cmd in builds))
         self.assertFalse(any(cmd[0] == "lipo" for cmd in self.commands()))
 
-    def test_every_thin_or_missing_sparkle_binary_fails_before_signing(self):
+    def test_every_sparkle_binary_without_arm64_fails_before_signing(self):
         for binary in BINARIES:
             path = self.framework / binary
             for missing in [False, True]:
@@ -139,41 +140,44 @@ class PackagingTests(unittest.TestCase):
                     if missing:
                         path.unlink()
                     else:
-                        path.write_text("arm64")
+                        path.write_text("x86_64")
                     (self.root / "commands.jsonl").write_text("")
                     result = self.run_script("bundle.sh")
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(any(cmd[0] == "codesign" for cmd in self.commands()))
                     path.write_text("arm64 x86_64")
 
-    def test_validator_rejects_thin_main_executable(self):
-        app = self.root / "thin.app/Contents/MacOS"
+    def test_validator_rejects_a_main_executable_with_an_intel_slice(self):
+        app = self.root / "check.app/Contents/MacOS"
         app.mkdir(parents=True)
         shutil.copytree(self.framework, app.parent / "Frameworks/Sparkle.framework/Versions/Current")
-        (app / "scuttle").write_text("arm64 x86_64")
-        result = self.run_script("check-universal.sh", str(app.parent.parent))
+        (app / "scuttle").write_text("arm64")
+        result = self.run_script("check-arch.sh", str(app.parent.parent))
         self.assertEqual(result.returncode, 0, result.stderr)
-        for archs in ["arm64", "x86_64"]:
+        for archs in ["arm64 x86_64", "x86_64"]:
             with self.subTest(archs=archs):
                 (app / "scuttle").write_text(archs)
-                self.assertNotEqual(self.run_script("check-universal.sh", str(app.parent.parent)).returncode, 0)
+                self.assertNotEqual(self.run_script("check-arch.sh", str(app.parent.parent)).returncode, 0)
 
-    def test_package_checks_archive_before_unrestricted_cask(self):
+    def test_package_checks_archive_before_an_apple_silicon_cask(self):
         result = self.run_script("package-release.sh", "0.24")
         self.assertEqual(result.returncode, 0, result.stderr)
         cask = (self.root / "dist/scuttle.rb").read_text()
-        self.assertNotIn("depends_on arch:", cask)
+        self.assertIn("depends_on arch: :arm64", cask)
         self.assertNotIn("@VERSION@", cask)
         commands = self.commands()
-        self.assertEqual(len([c for c in commands if c[0] == "lipo" and "-verify_arch" in c]), 36)
+        # Bundling, the signed app and the unpacked archive: Sparkle's five binaries each time.
+        self.assertEqual(len([c for c in commands if c[0] == "lipo" and "-verify_arch" in c]), 15)
         self.assertIn(["codesign", "--verify", "--strict", "--verbose=1", "build/scuttle.app"], commands)
         self.assertTrue(any(c[:2] == ["xcrun", "notarytool"] for c in commands))
         self.assertTrue(any(c[:2] == ["xcrun", "stapler"] for c in commands))
         self.assertTrue(any(c[0] == "spctl" for c in commands))
-        self.assertFalse(any("hardwareRequirements" in e.tag for e in ET.parse(self.root / "dist/appcast.xml").iter()))
+        # Intel Macs are not offered it.
+        self.assertEqual(ET.parse(self.root / "dist/appcast.xml").findtext(
+            ".//{http://www.andymatuschak.org/xml-namespaces/sparkle}hardwareRequirements"), "arm64")
 
-    def test_thin_archive_fails_before_sparkle_signing_and_cask(self):
-        self.env["THIN_ARCHIVE"] = "1"
+    def test_an_archive_with_an_intel_slice_fails_before_sparkle_signing_and_cask(self):
+        self.env["INTEL_ARCHIVE"] = "1"
         result = self.run_script("package-release.sh", "0.24")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "dist/scuttle.rb").exists())

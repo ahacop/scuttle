@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Fail before signing/notarizing if the app or any bundled Sparkle executable loses a slice.
+# Fail before signing/notarizing unless scuttle is built for Apple silicon alone and every bundled Sparkle executable
+# can run there. An Intel slice in scuttle's executable would have the appcast offer the update to Intel Macs again.
 set -euo pipefail
-app="${1:?Usage: scripts/check-universal.sh path/to/scuttle.app}"
+app="${1:?Usage: scripts/check-arch.sh path/to/scuttle.app}"
+archs="$(lipo -archs "$app/Contents/MacOS/scuttle")"
+[[ "$archs" == arm64 ]] || { echo "scuttle is built for '$archs', not arm64 alone" >&2; exit 1; }
 sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/Current"
 for binary in \
-  "$app/Contents/MacOS/scuttle" \
   "$sparkle/Sparkle" \
   "$sparkle/Autoupdate" \
   "$sparkle/Updater.app/Contents/MacOS/Updater" \
   "$sparkle/XPCServices/Downloader.xpc/Contents/MacOS/Downloader" \
   "$sparkle/XPCServices/Installer.xpc/Contents/MacOS/Installer"; do
-  # Verify separately: some Apple lipo versions reject a multi-architecture verification.
   lipo "$binary" -verify_arch arm64
-  lipo "$binary" -verify_arch x86_64
 done

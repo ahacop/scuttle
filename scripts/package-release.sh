@@ -15,7 +15,7 @@ build="$(( $(git rev-list --count HEAD) + 100 ))"
 
 echo "==> Building and signing scuttle.app $version ($build) with $identity"
 VERSION="$version" BUILD="$build" IDENTITY="$identity" SIGN_FLAGS="--options runtime --timestamp" scripts/bundle.sh
-scripts/check-universal.sh build/scuttle.app
+scripts/check-arch.sh build/scuttle.app
 codesign --verify --strict --verbose=1 build/scuttle.app
 
 mkdir -p dist
@@ -29,9 +29,9 @@ spctl --assess --type execute --verbose=1 build/scuttle.app
 
 ditto -c -k --sequesterRsrc --keepParent build/scuttle.app dist/scuttle.app.zip
 
-# Check the actual shipping archive too, before generating an unrestricted Homebrew cask.
+# Check the actual shipping archive too, before generating the Homebrew cask.
 ditto -x -k dist/scuttle.app.zip "$tmp/unpacked"
-scripts/check-universal.sh "$tmp/unpacked/scuttle.app"
+scripts/check-arch.sh "$tmp/unpacked/scuttle.app"
 
 echo "==> Signing the update and writing the appcast and the cask"
 sign_update="$(find .build/artifacts -path '*/Sparkle/bin/sign_update' | head -1)"

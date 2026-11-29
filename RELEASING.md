@@ -5,7 +5,7 @@ Versions are `X.Y`, bumped by 0.1 each release (0.9 is followed by 0.10 unless y
 Run `just release` from a clean `main` that matches `origin/main` (or `just release 1.0` to pick the version; the first release has no tag to bump, so it needs one). It:
 
 1. runs the tests and the animation check against the last release (`scripts/anim/check.sh`, which takes over the screen for a few minutes; `SKIP_ANIM_CHECK=1` skips it), renames `## Unreleased` to `## X.Y`, sets `version:` in `docs/_config.yml` (the manual's front page shows it), and commits and pushes `Release X.Y`;
-2. builds a universal bundle for Apple silicon and Intel, signs it with the Developer ID Application certificate (hardened runtime), notarizes and staples it with the `danky-notary` keychain profile, and zips it to `dist/scuttle.app.zip`;
+2. builds a bundle for Apple silicon, signs it with the Developer ID Application certificate (hardened runtime), notarizes and staples it with the `danky-notary` keychain profile, and zips it to `dist/scuttle.app.zip`;
 3. signs the zip for Sparkle and writes `dist/appcast.xml`, with the `## X.Y` section of the changelog, rendered by GitHub, as the notes the update window shows, and `dist/scuttle.rb` from `scripts/scuttle.rb.template`;
 4. tags `vX.Y`, publishes a GitHub release on [ahacop/scuttle](https://github.com/ahacop/scuttle) with the changelog section as notes and the zip, appcast and cask attached, and pushes `Casks/scuttle.rb` to [ahacop/homebrew-tap](https://github.com/ahacop/homebrew-tap) through a temporary clone.
 
@@ -27,9 +27,9 @@ Running it again without adding commits reuses the `Release X.Y` commit and retr
 
 ## Builds
 
-Release bundles use `swift build -c release --jobs 4 --arch arm64 --arch x86_64`, with the same flags for `--show-bin-path` rather than assuming a SwiftPM output directory. `scripts/bundle.sh --debug` stays native for local development. Both architectures support macOS 15 or later; Intel Macs stop at macOS 26.
+Release bundles use `swift build -c release --jobs 4 --arch arm64`, with the same flags for `--show-bin-path` rather than assuming a SwiftPM output directory. `scripts/bundle.sh --debug` stays native for local development. scuttle supports Apple silicon on macOS 15 or later; 0.13 was the last release for Intel Macs.
 
-`scripts/check-universal.sh path/to/scuttle.app` checks both slices in the main executable, Sparkle framework, Autoupdate, Updater, Downloader and Installer. Bundling runs it before signing; packaging repeats it before notarization and on the unpacked shipping zip before generating the architecture-unrestricted cask. Add any new bundled executables to this check. The appcast still derives its architecture requirement from the executable, so an arm64-only build cannot offer an incompatible update to Intel Macs.
+`scripts/check-arch.sh path/to/scuttle.app` checks that scuttle's executable is arm64 alone and that the Sparkle framework, Autoupdate, Updater, Downloader and Installer each have an arm64 slice (Sparkle's artifact stays universal). Bundling runs it before signing; packaging repeats it before notarization and on the unpacked shipping zip before generating the cask, which declares `depends_on arch: :arm64`. Add any new bundled executables to this check. The appcast derives its architecture requirement from the executable, so Sparkle offers an arm64-only build to Apple silicon Macs alone and Intel Macs stay on 0.13.
 
 `python3 -m unittest discover -s scripts/tests -v` runs isolated packaging regressions (also part of `just test` and CI). These mock build, signing and notarization; a real release still needs Developer ID verification, notarization, Gatekeeper assessment and a Sparkle update smoke test on each architecture.
 

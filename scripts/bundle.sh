@@ -16,7 +16,8 @@ CONFIG=release
 
 BUILD_FLAGS=(-c "$CONFIG" --jobs 4)
 if [[ "$CONFIG" == release ]]; then
-  BUILD_FLAGS+=(--arch arm64 --arch x86_64)
+  # Apple silicon only: Intel Macs are no longer supported, and stay on 0.13.
+  BUILD_FLAGS+=(--arch arm64)
 fi
 swift build "${BUILD_FLAGS[@]}"
 
@@ -53,7 +54,7 @@ mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
 
 if [[ "$CONFIG" == release ]]; then
-  scripts/check-universal.sh "$APP"
+  scripts/check-arch.sh "$APP"
 fi
 
 # Sign inside out: Sparkle's helpers, the framework, then the app.
