@@ -162,7 +162,7 @@ enum Dispatcher {
         // workspace has no window of the app that had focus. Focus moves to this Space.
         let arrive = landed ?? {
             model.reconcile()
-            guard let shown = model.displays.first(where: { $0.uuid == display.uuid }) else { return }
+            guard let shown = model.display(display.uuid) else { return }
             if !elsewhere, frontWindowID().flatMap(windowSpace) == shown.currentSpaceID { return }
             _ = try? focus(shown, window: coordinator?.workspace(on: shown)?.focused)
         }

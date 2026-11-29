@@ -14,8 +14,8 @@ import ScuttlePrivate
 // retiling under a still pointer never count. Main thread only.
 final class HoverFocus {
     private var config = FocusFollowsMouse()
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private let tap = EventTap(name: "focus-follows-mouse", mask: CGEventMask(1 << CGEventType.mouseMoved.rawValue),
+                               listenOnly: true)
     private var evaluationPending = false
     private var lastEvaluatedAt: UInt64 = 0
     private var lastPoint = CGPoint(x: -1, y: -1)
@@ -54,34 +54,21 @@ final class HoverFocus {
     }
 
     private func start() {
-        guard tap == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-                                          eventsOfInterest: mask, callback: hoverCallback,
-                                          userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
-            fputs("focus-follows-mouse: could not create event tap (Accessibility?)\n", stderr)
-            return
+        guard !tap.isRunning else { return }
+        _ = tap.start { [unowned self] type, event in
+            handle(type, at: event.location)
+            return Unmanaged.passUnretained(event)
         }
-        source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
     }
 
-    private func stop() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        CFMachPortInvalidate(tap)
-        (self.tap, source) = (nil, nil)
-    }
+    private func stop() { tap.stop() }
 
-    fileprivate func handle(_ type: CGEventType, at location: CGPoint) {
+    private func handle(_ type: CGEventType, at location: CGPoint) {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            tap.reenable()
             return
         }
-        guard type == .mouseMoved, tap != nil else { return }
+        guard type == .mouseMoved, tap.isRunning else { return }
         latestPoint = location
         // Trailing throttle: the last move of a burst is always evaluated, at most every 50 ms.
         guard !evaluationPending else { return }
@@ -212,10 +199,4 @@ private struct OnScreenWindows {
     func window(at point: CGPoint) -> WindowID? {
         blocked ? nil : candidates.first { $0.rect.contains(point) }?.id
     }
-}
-
-private func hoverCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
-                           refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    if let refcon { Unmanaged<HoverFocus>.fromOpaque(refcon).takeUnretainedValue().handle(type, at: event.location) }
-    return Unmanaged.passUnretained(event)
 }

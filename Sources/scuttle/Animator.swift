@@ -52,10 +52,7 @@ final class Animator: NSObject {
     var onArrive: ([WindowID]) -> Void = { _ in }
     /// With `SCUTTLE_ANIM_LOG` set to a path, every step's timing and frames are appended there, for
     /// scripts/anim: `step,<time>,<ms the step took>,<dt>,<ms after its display frame>` and `frame,<time>,<window id>,<x>,<y>,<width>,<height>`.
-    private let log: FileHandle? = ProcessInfo.processInfo.environment["SCUTTLE_ANIM_LOG"].flatMap { path in
-        FileManager.default.createFile(atPath: path, contents: nil)
-        return FileHandle(forWritingAtPath: path)
-    }
+    private let log: FileHandle? = traceFile("SCUTTLE_ANIM_LOG")
     private var logBuffer = ""
     /// How long after its display frame the last step started, in milliseconds, for the log.
     private var phase = 0.0

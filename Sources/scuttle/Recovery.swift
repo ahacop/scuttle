@@ -250,9 +250,8 @@ final class Recovery {
             }
         }
         // The bridged move is asynchronous.
-        let arrived = { Set(targets.filter { windowSpace($0.key) == $0.value }.keys) }
-        _ = waitUntil(1) { arrived().count == targets.count }
-        let done = arrived()
+        _ = waitUntil(1) { windowsArrived(targets).count == targets.count }
+        let done = windowsArrived(targets)
         for id in targets.keys where !done.contains(id) { problems[id] = .didNotArrive }
         return done
     }

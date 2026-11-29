@@ -60,7 +60,7 @@ extension Coordinator {
             let left = element.map {
                 AXUIElementSetAttributeValue($0, "AXFullScreen" as CFString, kCFBooleanFalse) == .success
             } ?? false
-            print("\(stamp()) fullscreen: \(app) window \(wid) " + (left ? "asked to leave native full screen"
+            log("fullscreen: \(app) window \(wid) " + (left ? "asked to leave native full screen"
                 : element == nil ? "not reachable through Accessibility, left in full screen" : "refused to leave native full screen"))
             fflush(stdout)
         }

@@ -178,10 +178,7 @@ final class BorderManager {
 
     /// With `SCUTTLE_BORDER_LOG` set to a path, each flush's time is appended there, for scripts/anim:
     /// `border,<time>,<ms>,<windows placed>,<windows moved>,<all>`.
-    private static let log: FileHandle? = ProcessInfo.processInfo.environment["SCUTTLE_BORDER_LOG"].flatMap { path in
-        FileManager.default.createFile(atPath: path, contents: nil)
-        return FileHandle(forWritingAtPath: path)
-    }
+    private static let log: FileHandle? = traceFile("SCUTTLE_BORDER_LOG")
 
     /// Borders of windows that only moved follow them. One that needs more than a move is placed in full.
     private func follow(_ ids: Set<WindowID>) {

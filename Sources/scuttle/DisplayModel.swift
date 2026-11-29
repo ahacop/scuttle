@@ -37,10 +37,7 @@ final class EventHub {
 
     /// With `SCUTTLE_EVENT_LOG` set to a path, every WindowServer event's cost on the main thread is appended there,
     /// for scripts/anim: `event,<time>,<kind>,<ms it waited for the main thread>,<ms handling it took>`.
-    private static let log: FileHandle? = ProcessInfo.processInfo.environment["SCUTTLE_EVENT_LOG"].flatMap { path in
-        FileManager.default.createFile(atPath: path, contents: nil)
-        return FileHandle(forWritingAtPath: path)
-    }
+    private static let log: FileHandle? = traceFile("SCUTTLE_EVENT_LOG")
 
     private static func note(_ kind: UInt32, sent: CFTimeInterval, start: CFTimeInterval) {
         let line = "event,\(sent),\(kind),\((start - sent) * 1000),\((CACurrentMediaTime() - start) * 1000)\n"
@@ -154,12 +151,17 @@ final class DisplayModel {
     private func focusedDisplay(window: () -> WindowID?) -> Display? {
         // The only display, without asking the front app over Accessibility which window has focus.
         if displays.count == 1 { return displays[0] }
-        if let chosen = displays.first(where: { $0.uuid == focusOverride }) { return chosen }
+        if let chosen = display(focusOverride) { return chosen }
         if let wid = window(), let display = display(ofWindow: wid) { return display }
         if let cursor = CGEvent(source: nil)?.location, let display = displays.first(where: { $0.frame.contains(cursor) }) {
             return display
         }
         return displays.first(where: \.isMain) ?? displays.first
+    }
+
+    /// The display with this id, if it is connected.
+    func display(_ id: DisplayID?) -> Display? {
+        id.flatMap { id in displays.first { $0.uuid == id } }
     }
 
     /// The display showing the window's Space, or failing that the one containing its frame's centre.

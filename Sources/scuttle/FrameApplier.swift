@@ -67,7 +67,7 @@ final class FrameApplier {
         guard AXUIElementCopyAttributeValue(app, "AXEnhancedUserInterface" as CFString, &value) == .success,
               (value as? NSNumber)?.boolValue == true else { return }
         let error = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse)
-        print("\(stamp()) frames: pid \(pid) Enhanced UI re-enabled; disabling (error \(error.rawValue))")
+        log("frames: pid \(pid) Enhanced UI re-enabled; disabling (error \(error.rawValue))")
     }
 
     private static let enhancedUILock = NSLock()
@@ -168,7 +168,7 @@ final class FrameApplier {
             return results.filter { $0.written && $0.got == nil && unreadable.insert($0.job.id).inserted }
         }
         for result in fresh {
-            print("\(stamp()) frames: wrote window \(result.job.id) of pid \(result.job.pid) but could not read it back, not retrying")
+            log("frames: wrote window \(result.job.id) of pid \(result.job.pid) but could not read it back, not retrying")
         }
     }
 
@@ -249,7 +249,7 @@ final class FrameApplier {
         let (value, error) = body(element)
         guard error == .invalidUIElement, cached != nil else { return value }
         guard let fresh = lookUp(key) else {
-            print("\(stamp()) frames: window \(id) of pid \(pid) no longer has an Accessibility element")
+            log("frames: window \(id) of pid \(pid) no longer has an Accessibility element")
             return nil
         }
         return body(fresh).0
@@ -308,7 +308,7 @@ final class FrameApplier {
         let start = CACurrentMediaTime()
         while !sizeSettable(element), CACurrentMediaTime() - start < unlockTimeout { usleep(5_000) }
         let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
-        print("\(stamp()) frames: \(name) locks its window's size while active; left it for "
+        log("frames: \(name) locks its window's size while active; left it for "
             + "\(Int((CACurrentMediaTime() - start) * 1000)) ms to resize it" + (sizeSettable(element) ? "" : ", and it stayed locked"))
         return true
     }
@@ -352,10 +352,7 @@ final class FrameApplier {
 
     /// With `SCUTTLE_AX_LOG` set to a path, each frame write's duration is appended there, for scripts/anim:
     /// `ax,<time>,<kind>,<ms>`.
-    private static let axLog: FileHandle? = ProcessInfo.processInfo.environment["SCUTTLE_AX_LOG"].flatMap { path in
-        FileManager.default.createFile(atPath: path, contents: nil)
-        return FileHandle(forWritingAtPath: path)
-    }
+    private static let axLog: FileHandle? = traceFile("SCUTTLE_AX_LOG")
     private static let axLogLock = NSLock()
 
     private static func trace(_ kind: String, _ start: CFTimeInterval) {

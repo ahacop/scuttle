@@ -91,7 +91,7 @@ func focusWindow(pid: pid_t, id: WindowID, raise: ((pid_t, WindowID) -> Bool)? =
     // Focus is on a window again, even when it is the one that had it before a `focus-monitor`.
     AppState.shared.displays.focusOverride = nil
     if AppState.shared.displays.display(ofWindow: id) != nil {
-        noteOwnSwitch()
+        ActivationFollower.noteOwnSwitch()
     }
     if raise?(pid, id) == true {
         // Raised through the caller's element.
@@ -116,12 +116,10 @@ func focusDesktop(of display: Display) {
     let app = front.localizedName ?? "the front app"
     let swoosh = dockSetting("workspaces-auto-swoosh") ?? true
     guard normalWindows(of: finder.processIdentifier, swoosh ? [.optionAll] : [.optionOnScreenOnly]).isEmpty else {
-        print("\(stamp()) focus: left the keyboard with \(app), activating Finder would show its window")
-        fflush(stdout)
+        log("focus: left the keyboard with \(app), activating Finder would show its window")
         return
     }
-    print("\(stamp()) focus: activated Finder in place of \(app), which has no window here")
-    fflush(stdout)
-    noteOwnSwitch()
+    log("focus: activated Finder in place of \(app), which has no window here")
+    ActivationFollower.noteOwnSwitch()
     finder.activate()
 }

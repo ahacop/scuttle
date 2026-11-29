@@ -19,7 +19,7 @@ extension Coordinator {
     /// holding it out of the workspaces meanwhile. False if it stays where the app put it.
     func adopt(_ window: Window, onto target: DisplayID) -> Bool {
         guard let floating = tracked[window.id]?.stage.isFloating,
-              let display = displays.displays.first(where: { $0.uuid == target }),
+              let display = displays.display(target),
               let space = window.spaceID,
               let current = displays.display(containingSpace: space), current.uuid != display.uuid,
               current.userSpaces.contains(space), display.userSpaces.contains(display.currentSpaceID)
@@ -40,9 +40,9 @@ extension Coordinator {
                 tracked[window.id]?.stage = floating ? .floating : .untiled
             }
             if let refusal {
-                print("\(stamp()) adopt: window \(window.id) stays put, \(refusal.text)")
+                log("adopt: window \(window.id) stays put, \(refusal.text)")
             } else {
-                print("\(stamp()) adopt: moved new window \(window.id) of \(window.appName ?? "?") from display \(current.id) to the focused display \(display.id)")
+                log("adopt: moved new window \(window.id) of \(window.appName ?? "?") from display \(current.id) to the focused display \(display.id)")
             }
             fflush(stdout)
             // Re-reads its Space and tracks it there, or where it was if the move failed.

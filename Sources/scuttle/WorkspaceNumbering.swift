@@ -130,7 +130,7 @@ class WorkspaceNumbering {
         let renumbered = binding == start ? [] : renumberedDisplays
         renumberedDisplays = []
         if binding != start {
-            print("\(stamp()) workspaces: " + binding.keys.sorted().map { "\($0)=\(binding[$0]!)" }.joined(separator: " "))
+            log("workspaces: " + binding.keys.sorted().map { "\($0)=\(binding[$0]!)" }.joined(separator: " "))
         }
         observers.forEach { $0(renumbered) }
     }

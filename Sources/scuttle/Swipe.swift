@@ -24,7 +24,7 @@ final class SwipeFocus {
     private var session = SwipeSession()
     private var recoveryGeneration: UInt64 = 0
 
-    init(events: SwipeEvents = DockSwipeEvents(), context: Context = .live,
+    init(events: SwipeEvents = EventTap(name: "swipe", mask: scuttle_dock_swipe_event_mask()), context: Context = .live,
          enqueue: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
          after: @escaping (TimeInterval, @escaping () -> Void) -> Void = {
              DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1)
@@ -172,7 +172,7 @@ extension SwipeFocus.Context {
             }
         },
         switchToNeighbor: { token, way in
-            guard let display = AppState.shared.displays.displays.first(where: { $0.uuid == token.display }),
+            guard let display = AppState.shared.displays.display(token.display),
                   let index = display.spaces.firstIndex(of: token.space),
                   display.spaces.indices.contains(index + way) else { return }
             switchSpace(toSpaceID: display.spaces[index + way], on: display)
@@ -187,50 +187,8 @@ protocol SwipeEvents: AnyObject {
     func reenable()
 }
 
-private final class DockSwipeEvents: SwipeEvents {
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    fileprivate var receive: ((CGEventType, CGEvent) -> Unmanaged<CGEvent>?)?
-
-    deinit { stop() }
-
-    func start(_ receive: @escaping (CGEventType, CGEvent) -> Unmanaged<CGEvent>?) -> Bool {
-        self.receive = receive
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                          eventsOfInterest: scuttle_dock_swipe_event_mask(), callback: swipeCallback,
-                                          userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
-            fputs("swipe: could not create event tap (Accessibility?)\n", stderr)
-            return false
-        }
-        self.tap = tap
-        source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        reenable()
-        return true
-    }
-
-    func stop() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-        CFMachPortInvalidate(tap)
-        (self.tap, source) = (nil, nil)
-        receive = nil
-    }
-
-    func reenable() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-    }
-}
-
-private func swipeCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
-                           refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    guard let refcon,
-          let receive = Unmanaged<DockSwipeEvents>.fromOpaque(refcon).takeUnretainedValue().receive else {
-        return Unmanaged.passUnretained(event)
-    }
-    return receive(type, event)
-}
+/// The real transport: a tap on the Dock's swipe events.
+extension EventTap: SwipeEvents {}
 
 /// Identity and lifetime of a gesture, including its queued action. A new begin or config update supersedes it.
 struct SwipeSession {

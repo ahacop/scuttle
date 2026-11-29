@@ -58,9 +58,9 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = NSMenu()
         statusItem.menu?.delegate = self
         // First, so the follower sees every Space change from here on, the first arrangement's included.
-        installActivationFollower()
+        ActivationFollower.install()
         AppState.shared.startCoordinator()
-        if let windows = AppState.shared.coordinator?.model { noteGoneWindows(in: windows) }
+        if let windows = AppState.shared.coordinator?.model { ActivationFollower.noteGoneWindows(in: windows) }
         AppState.shared.numbers.start()
         AppState.shared.numbers.observe { [weak self] _ in self?.refresh() }
         AppState.shared.displays.observe { [weak self] _ in self?.refresh() }

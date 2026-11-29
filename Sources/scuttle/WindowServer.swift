@@ -26,6 +26,12 @@ func moveWindows(_ ids: [WindowID], to space: SpaceID) -> Bool {
     return scuttle_move_windows_to_space(&ids, Int32(ids.count), space.rawValue)
 }
 
+/// The windows that are on the Space they were sent to, of `targets`. A move is asynchronous, so this is what to
+/// wait on after `moveWindows`.
+func windowsArrived(_ targets: [WindowID: SpaceID]) -> Set<WindowID> {
+    Set(targets.filter { windowSpace($0.key) == $0.value }.keys)
+}
+
 /// What the window server knows of a window. `exists` is false for one that is gone.
 func windowInfo(_ id: WindowID) -> ScuttleWindowInfo {
     scuttle_window_info(id.rawValue)

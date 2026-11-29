@@ -502,8 +502,7 @@ final class Coordinator {
             guard request.allows(keyboard: keyboardWindow(), input: .current),
                   let pid = model.windows[target]?.pid,
                   let app = NSRunningApplication(processIdentifier: pid), !app.isHidden, !app.isTerminated else { return }
-            print("\(stamp()) focus: \(id) left Space \(space), focused \(target)")
-            fflush(stdout)
+            log("focus: \(id) left Space \(space), focused \(target)")
             focus(target)
         }
         refocusCheck = check

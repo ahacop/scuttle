@@ -55,8 +55,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             logSnapshot("before topology change", previous)
             logSnapshot("after topology change", fresh)
             (knownDisplays, main) = (now, nowMain)
-            if !connected.isEmpty { print("\(stamp()) displays: connected \(connected.sorted())") }
-            if !disconnected.isEmpty { print("\(stamp()) displays: disconnected \(disconnected.sorted())") }
+            if !connected.isEmpty { log("displays: connected \(connected.sorted())") }
+            if !disconnected.isEmpty { log("displays: disconnected \(disconnected.sorted())") }
             fflush(stdout)
             if !connected.isEmpty || !disconnected.isEmpty { displaced.displaysChanged() }
             arrangeSoon()
@@ -99,7 +99,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
                 guard arrangementIsCurrent else { return }
                 // Windows stay where macOS put them, and homes are noted again from here.
                 if displaced.arranged(enabled: false, completed: false) == .leaveThem {
-                    print("\(stamp()) workspaces: windows a display change moved while scuttle was disabled stay where they are")
+                    log("workspaces: windows a display change moved while scuttle was disabled stay where they are")
                 }
             }
         }
@@ -148,7 +148,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard performed else {
                 // A workspace whose windows did not all move stays where they are, so the next run moves it again.
                 if case .move = action { binding = before }
-                print("\(stamp()) workspaces: stopped; the next display change or config reload tries again")
+                log("workspaces: stopped; the next display change or config reload tries again")
                 break
             }
         }
@@ -156,7 +156,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         guard arrangementIsCurrent else { return }
         switch displaced.arranged(enabled: true, completed: completed) {
         case .returnThem: returnDisplaced()
-        case .leaveThem: print("\(stamp()) workspaces: windows a display change moved off their workspace stay where they are")
+        case .leaveThem: log("workspaces: windows a display change moved off their workspace stay where they are")
         case .nothing: break
         }
         AppState.shared.coordinator?.reconcile()
@@ -187,7 +187,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             let start = binding
             renumber(WorkspacePlan(AppState.shared.config), on: planDisplays(model))
             guard binding != start else { return }
-            print("\(stamp()) workspaces: renumbered to follow the Space order")
+            log("workspaces: renumbered to follow the Space order")
             // Layout settings go by workspace number, so each Space's are resolved again.
             if AppState.shared.enabled { AppState.shared.coordinator?.reconcile() }
         }
@@ -245,9 +245,9 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard arrangementIsCurrent else { return }
             _ = moveWindows(Array(moving), to: target)
         }
-        let arrived = { targets.filter { windowSpace($0.key) == $0.value }.count }
+        let arrived = { windowsArrived(targets).count }
         _ = waitForArrangement(1) { arrived() == targets.count }
-        print("\(stamp()) workspaces: returned \(arrived()) of \(targets.count) windows a display change moved off their workspace")
+        log("workspaces: returned \(arrived()) of \(targets.count) windows a display change moved off their workspace")
     }
 
     /// The Spaces among `spaces` with windows scuttle would tile or restore there: helper windows some apps keep
@@ -279,12 +279,12 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         let model = AppState.shared.displays
         switch action {
         case .create(let uuid):
-            let name = model.displays.first { $0.uuid == uuid }.map(displayName) ?? uuid.rawValue
+            let name = model.display(uuid).map(displayName) ?? uuid.rawValue
             guard let space = SpaceID(nonZero: scuttle_create_space(uuid.rawValue as CFString)), waitForArrangement(2, { model.display(containingSpace: space) != nil }) else {
-                print("\(stamp()) workspaces: could not create a Space on \(name)")
+                log("workspaces: could not create a Space on \(name)")
                 return false
             }
-            print("\(stamp()) workspaces: created Space \(space) on \(name)")
+            log("workspaces: created Space \(space) on \(name)")
             return true
 
         case .move(let from, let to):
@@ -297,23 +297,23 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard arrangementIsCurrent else { return false }
             guard !occupied(from) else {
                 AppState.shared.coordinator?.moveTree(from: to, to: from)
-                print("\(stamp()) workspaces: windows stayed on Space \(from) instead of moving to \(to)")
+                log("workspaces: windows stayed on Space \(from) instead of moving to \(to)")
                 return false
             }
-            print("\(stamp()) workspaces: moved the windows of Space \(from) to \(to)")
+            log("workspaces: moved the windows of Space \(from) to \(to)")
             return true
 
         case .remove(let space):
             let removal = SpaceRemoval(
                 snapshot: { self.planDisplays() },
                 destinations: { uuid in
-                    guard let display = model.displays.first(where: { $0.uuid == uuid }) else { return [] }
+                    guard let display = model.display(uuid) else { return [] }
                     let previous = model.previousSpace(on: display).flatMap { self.number(of: $0) != nil ? $0 : nil }
                     return (previous.map { [$0] } ?? []) + self.workspaces(on: display).compactMap(self.space(of:))
                 },
                 switchTo: { target, uuid in
                     guard self.arrangementIsCurrent,
-                          let display = model.displays.first(where: { $0.uuid == uuid }) else { return false }
+                          let display = model.display(uuid) else { return false }
                     return switchSpace(toSpaceID: target, on: display)
                 },
                 wait: { self.waitForArrangement(1.5, $0) },
@@ -322,12 +322,12 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             )
             guard removal.remove(space),
                   waitForArrangement(2, { model.display(containingSpace: space) == nil }) else {
-                print("\(stamp()) workspaces: could not safely remove Space \(space)")
+                log("workspaces: could not safely remove Space \(space)")
                 logSnapshot("removal stopped", planDisplays())
                 return false
             }
             removed.insert(space)
-            print("\(stamp()) workspaces: removed Space \(space)")
+            log("workspaces: removed Space \(space)")
             return true
         }
     }
@@ -339,7 +339,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             }.joined(separator: ",")
             return "\(display.monitor.name) [\(display.uuid)] main=\(display.monitor.isMain) current=\(display.current) spaces=[\(spaces)]"
         }.joined(separator: "; ")
-        print("\(stamp()) displays: \(phase): \(state)")
+        log("displays: \(phase): \(state)")
     }
 
     private func displayName(_ display: Display) -> String {
