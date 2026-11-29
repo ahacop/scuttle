@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11
 
 - The config is read strictly, and the forms older versions accepted are errors now instead of warnings. `[gaps] inner` must be a number, not `{ horizontal, vertical }`. Gaps and `[borders] width` must be 0 or more, and the width must be a finite number. `[workspace-to-display]` keys are plain numbers: `1`, not `01` or `+1`. With no warnings left, the menu bar no longer has a "Config warning" item. `scuttle doctor` still warns about missing bindings and `[workspace.N]` tables past the last workspace.
 - A VMware Fusion window is tiled like any other. VMware fixes its window's size while its guest has the keyboard, so a window opened then, or found then when scuttle started, was taken for one that cannot be resized and left floating. In a glide it now takes its new size at the start, as other windows do, where it used to move at its old size and change at the end. While scuttle is in front for the few milliseconds it takes to resize it, the focused window is still the VMware one: a second command of the same binding no longer finds nothing focused, the border keeps its colour, and `focus-changed` does not run.
