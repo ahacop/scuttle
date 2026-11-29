@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12
 
 - `overview` (`mod-o` in the default config) shows every workspace on the focused display zoomed out, one row each, top to bottom, as in niri. It opens on the current workspace, centred, with the rows above and below fading away from it. Each row is its workspace as it is on screen, with the columns out of view shown faintly past its edges and counted. Arrows or `h` `j` `k` `l` move between windows and rows, scrolling a row sideways to show a column out of view, and Return switches to the window's workspace and focuses it; Esc, `mod-o` again or a click outside the rows closes it. It fades in and out, unless animations are off. Window images need Screen Recording; without it, windows show as their apps' icons.
 - Workspaces can slide vertically when you switch between them, as in niri: set `[animations] workspace-switch = 'slide'`. The workspace being left slides out and the one arriving slides in, over `duration-ms`, while the menu bar and the Dock stay put. macOS has no such animation, so scuttle draws it from images of the two workspaces, which needs Screen Recording; macOS asks the first time. Until scuttle has it, the switch is instant. A workspace not yet on screen since scuttle started slides in as an image scuttle puts together from its windows over your desktop.
