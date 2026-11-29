@@ -333,9 +333,10 @@ you switch to it, including with `move-window-to-workspace --follow`.
 macOS has no vertical Space animation, so `workspace-switch = 'slide'` draws
 one over an instant switch, from images of the two workspaces. The image of
 the workspace arriving is the one scuttle saved when it was last on screen:
-a moment after it arrived, and again as you left it. A workspace that hasn't
-been on screen since scuttle started has no image yet, so the first switch to
-it is instant. Each saved image takes memory: about 4 bytes per pixel of the
+a moment after it arrived, and again as you left it. For a workspace that
+hasn't been on screen since scuttle started, scuttle puts one together from
+its windows, each where it will be, over your desktop as it is now; this
+assumes the same wallpaper on every workspace. Each saved image takes memory: about 4 bytes per pixel of the
 display, per workspace.
 
 The images need Screen Recording. The first time a slide needs it, macOS asks;

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Workspaces can slide vertically when you switch between them, as in niri: set `[animations] workspace-switch = 'slide'`. The workspace being left slides out and the one arriving slides in, over `duration-ms`, while the menu bar and the Dock stay put. macOS has no such animation, so scuttle draws it from images of the two workspaces, which needs Screen Recording; macOS asks the first time. Until scuttle has it, and for the first switch to a workspace since scuttle started, the switch is instant.
+- Workspaces can slide vertically when you switch between them, as in niri: set `[animations] workspace-switch = 'slide'`. The workspace being left slides out and the one arriving slides in, over `duration-ms`, while the menu bar and the Dock stay put. macOS has no such animation, so scuttle draws it from images of the two workspaces, which needs Screen Recording; macOS asks the first time. Until scuttle has it, the switch is instant. A workspace not yet on screen since scuttle started slides in as an image scuttle puts together from its windows over your desktop.
 
 ## 0.11
 

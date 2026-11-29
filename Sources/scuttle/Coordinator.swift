@@ -327,6 +327,12 @@ final class Coordinator {
         tilingArea(frame: display.frame, visible: display.visibleArea, dockAutohides: dockAutohides())
     }
 
+    /// Where the workspace's tiled windows go, which for a workspace not on screen is where they will be once it is:
+    /// its changes are made when it shows.
+    func plannedFrames(on space: SpaceID) -> [WindowID: CGRect] {
+        workspaces[space]?.layout().frames ?? [:]
+    }
+
     /// What the config says of the Space's workspace, by its current number, on the display it is on now.
     func layout(for space: SpaceID) -> WorkspaceLayout {
         config.layout(forWorkspace: AppState.shared.numbers.number(of: space),
