@@ -22,6 +22,13 @@ func appBundle() -> Bundle? {
     return Bundle(url: contents.deletingLastPathComponent())
 }
 
+/// The bundle's version and build, as "0.12 (613)", for `scuttle version` and the menu's About item. A bare build
+/// product has neither: "dev (0)".
+func appVersion(of bundle: Bundle? = appBundle()) -> String {
+    let info = bundle?.infoDictionary
+    return "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 guard let command = args.first else {
     // Launched from the app bundle with no arguments: run the menu bar app. Started by Finder, `open` or the
@@ -48,8 +55,7 @@ case "debug": exit(runDebug(rest))
 case "doctor": exit(runDoctor(rest))
 case "help", "--help", "-h": exit(runHelp())
 case "version", "--version", "-v":
-    let info = appBundle()?.infoDictionary
-    print("scuttle \(info?["CFBundleShortVersionString"] ?? "dev") (\(info?["CFBundleVersion"] ?? "0"))")
+    print("scuttle \(appVersion(of: appBundle()))")
     exit(0)
 default: exit(runCli(args))
 }

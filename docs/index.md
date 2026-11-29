@@ -56,7 +56,7 @@ brew install --cask ahacop/tap/scuttle
 Or download `scuttle.app.zip` from the
 [latest release](https://github.com/ahacop/scuttle/releases/latest), unzip it
 and move `scuttle.app` to Applications. To update, choose Check for Updates in
-the menu.
+the menu. About scuttle, just above it, shows the version you have.
 
 ### From source
 

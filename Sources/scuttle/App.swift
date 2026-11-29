@@ -211,6 +211,11 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("Restore \(recoverable) windows from the previous session", "recover"))
         }
         menu.addItem(.separator())
+        let about = NSMenuItem(title: "About scuttle", action: #selector(showAbout(_:)), keyEquivalent: "")
+        about.target = self
+        // The version at the item's right edge, where macOS draws a menu item's badge.
+        about.badge = NSMenuItemBadge(string: appVersion())
+        menu.addItem(about)
         // Only a build with a Sparkle feed in its Info.plist can update itself.
         if Bundle.main.infoDictionary?["SUFeedURL"] != nil {
             let updates = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
@@ -264,6 +269,21 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// macOS's own About panel: the version and build, what scuttle is and where its manual is.
+    @objc private func showAbout(_ sender: Any?) {
+        let credits = NSMutableAttributedString(string: "A scrolling tiling window manager for macOS\n",
+                                                attributes: [.foregroundColor: NSColor.secondaryLabelColor])
+        credits.append(NSAttributedString(string: "ahacop.github.io/scuttle",
+                                          attributes: [.link: URL(string: "https://ahacop.github.io/scuttle/")!]))
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        credits.addAttributes([.paragraphStyle: centred, .font: NSFont.systemFont(ofSize: 11)],
+                              range: NSRange(location: 0, length: credits.length))
+        // An accessory app's panel would open behind the front app.
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 
     @objc private func checkForUpdates(_ sender: Any?) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The menu has an About scuttle item, with the version beside it, just above Check for Updates. It opens macOS's About panel with the version, the build and a link to the manual.
+
 ## 0.12
 
 - `overview` (`mod-o` in the default config) shows every workspace on the focused display zoomed out, one row each, top to bottom, as in niri. It opens on the current workspace, centred, with the rows above and below fading away from it. Each row is its workspace as it is on screen, with the columns out of view shown faintly past its edges and counted. Arrows or `h` `j` `k` `l` move between windows and rows, scrolling a row sideways to show a column out of view, and Return switches to the window's workspace and focuses it; Esc, `mod-o` again or a click outside the rows closes it. It fades in and out, unless animations are off. Window images need Screen Recording; without it, windows show as their apps' icons.
