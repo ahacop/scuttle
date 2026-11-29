@@ -103,6 +103,12 @@
           "minItems": 1,
           "default": [0.33333, 0.5, 0.66667],
           "description": "The column widths switch-preset-column-width steps through, as shares of the display. niri's thirds by default."
+        },
+        "center-focused-column": {
+          "type": "string",
+          "enum": ["never", "always", "on-overflow", "on-overflow-stop-at-ends"],
+          "default": "never",
+          "description": "Where a focused column is scrolled to, as niri's option: just far enough to show it (never), to the middle of the display (always), or to the middle when it doesn't fit on screen beside its neighbour on the side focus came from (on-overflow, past the ends of the strip as in niri; on-overflow-stop-at-ends, never past them)."
         }
       }
     },

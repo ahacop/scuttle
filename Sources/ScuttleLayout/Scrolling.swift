@@ -3,7 +3,8 @@ import CoreGraphics
 // The scrolling layout, after niri's: a row of columns, one window each and as tall as the screen,
 // each as wide as its own share of the screen whatever the number of columns, so the row runs past the
 // screen edges and scrolls to keep the focused column in view. Columns that fit, a lone one too, start at the left
-// outer gap, as niri lays them out, and focusing a column scrolls just far enough to show it whole.
+// outer gap, as niri lays them out, and focusing a column scrolls just far enough to show it whole, unless
+// `center-focused-column` centres it.
 //
 // macOS cannot clip another app's window at the screen edge, so a window scrolled out of view is parked
 // instead: on an edge with nothing beyond it, it hangs off the screen with `peek` points left on, in a gutter
@@ -61,22 +62,70 @@ extension Workspace {
     /// The scroll offset the layout uses. The strip never scrolls past either end, and the column at an end
     /// reaches into the gutter there, which nothing is parked in, out to the outer gap. A strip that fits
     /// between the outer gaps starts at the left one, so changing a column's width never moves the first column.
+    ///
+    /// With `center-focused-column = always`, the focused column is centred whatever the scroll offset says,
+    /// past the ends of the strip too, as niri does.
     func offset(for spans: [(start: CGFloat, width: CGFloat)], in area: CGRect) -> CGFloat {
+        if settings.centerFocusedColumn == .always, let index = focused.flatMap(index(of:)) {
+            return centered(index, spans, in: area)
+        }
+        if scrollsPastEnds, settings.centerFocusedColumn == .onOverflow { return scrollOffset }
+        return clamped(scrollOffset, spans, in: area)
+    }
+
+    /// `offset` kept from scrolling past either end of the strip.
+    private func clamped(_ offset: CGFloat, _ spans: [(start: CGFloat, width: CGFloat)], in area: CGRect) -> CGFloat {
         let total = spans.last.map { $0.start + $0.width } ?? 0, inset = gaps.inset(bounds)
         let first = area.minX - inset.minX, last = total - area.width - (inset.maxX - area.maxX)
         guard first < last else { return first }
-        return min(max(scrollOffset, first), last)
+        return min(max(offset, first), last)
     }
 
     /// Scroll as little as shows the window's column whole, as Hyprland's `fit` does. A column wider than the
-    /// screen is centred.
-    mutating func reveal(_ id: WindowID) {
+    /// screen is centred, and so is the column `center-focused-column` asks to be: every one with `always`, and
+    /// with `on-overflow` one that doesn't fit on screen beside its neighbour towards `previous`, the window focused
+    /// before it.
+    mutating func reveal(_ id: WindowID, from previous: WindowID? = nil) {
         guard let index = index(of: id) else { return }
         let area = stripArea, spans = columnSpans(in: area), column = spans[index]
         let current = offset(for: spans, in: area)
-        scrollOffset = column.width > area.width
-            ? column.start - (area.width - column.width) / 2
-            : min(max(current, column.start + column.width - area.width), column.start)
+        if column.width > area.width {
+            scrollOffset = column.start - (area.width - column.width) / 2
+            scrollsPastEnds = false
+        } else if centers(index, after: previous, spans, in: area) {
+            scrollOffset = centered(index, spans, in: area)
+            scrollsPastEnds = settings.centerFocusedColumn == .onOverflow
+        } else {
+            scrollOffset = min(max(current, column.start + column.width - area.width), column.start)
+            // Past an end, the strip stays there while nothing needs scrolling, as niri leaves it; the next scroll
+            // brings it back within the ends, so an end column reaches the outer gap again.
+            if scrollOffset != current { scrollsPastEnds = false }
+        }
+    }
+
+    /// Whether `center-focused-column` centres column `index` on focusing it after `previous`.
+    private func centers(_ index: Int, after previous: WindowID?, _ spans: [(start: CGFloat, width: CGFloat)],
+                         in area: CGRect) -> Bool {
+        switch settings.centerFocusedColumn {
+        case .never: return false
+        case .always: return true
+        case .onOverflow, .onOverflowStopAtEnds:
+            // As niri: not the previous column itself but the target's neighbour on the side focus came from, so a
+            // jump from far away centres only a column that doesn't fit beside that neighbour.
+            guard let previous = previous.flatMap(index(of:)), previous != index else { return false }
+            let other = previous > index ? min(index + 1, columns.count - 1) : max(index - 1, 0)
+            let (a, b) = (spans[index], spans[other])
+            return max(a.start + a.width, b.start + b.width) - min(a.start, b.start) > area.width
+        }
+    }
+
+    /// The scroll offset that puts column `index`'s window in the middle of the display inside the outer gaps.
+    /// The half gaps a column's span carries beside a neighbour are left out, so the window itself is centred.
+    private func centered(_ index: Int, _ spans: [(start: CGFloat, width: CGFloat)], in area: CGRect) -> CGFloat {
+        let gap = gaps.inner, span = spans[index]
+        let lead = index > 0 ? gap / 2 : 0, trail = index < columns.count - 1 ? gap / 2 : 0
+        let window = (start: span.start + lead, width: span.width - lead - trail)
+        return area.minX + window.start + window.width / 2 - gaps.inset(bounds).midX
     }
 
     /// The strip laid out at the current scroll offset, windows anywhere along it, on screen or not. The focused

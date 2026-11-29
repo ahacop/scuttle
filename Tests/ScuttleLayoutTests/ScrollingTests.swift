@@ -7,9 +7,11 @@ private let peek = Workspace.peek
 
 /// A scrolling workspace with windows 1...n inserted in order, so n is focused and in view. Its columns go
 /// between 0 and 1000, inside the gutters, when it has no gaps or walls.
-private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set<Side> = []) -> Workspace {
+private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set<Side> = [],
+                   center: CenterFocusedColumn = .never) -> Workspace {
     var ws = Workspace(bounds: rect(-peek, 0, 1000 + 2 * peek, 600), gaps: gaps)
     ws.settings.columnWidth = width
+    ws.settings.centerFocusedColumn = center
     ws.frame.walls = walls
     for id in 0..<n { ws.insert(WindowID(id + 1)) }
     return ws
@@ -337,5 +339,102 @@ struct ColumnWidthTests {
         var ws = Workspace(bounds: rect(0, 0, 1000, 600))
         #expect(ws.switchPresetColumnWidth() == false)
         #expect(ws.toggleMaximizedColumn() == false)
+    }
+}
+
+/// `center-focused-column`. Five columns of 400 make a strip of 2000 whose ends reach `peek` into the gutters, and the
+/// display's middle is 500.
+struct CenterFocusedColumnTests {
+    @Test func `Never scrolls only as far as shows the column`() {
+        var ws = strip(5, width: 0.4)
+        ws.focus(2)
+        #expect(lefts(ws)[1] == 0, "flush with the left edge, as before")
+    }
+
+    @Test func `Always centres the focused column, past the ends of the strip too`() {
+        var ws = strip(5, width: 0.4, center: .always)
+        #expect(lefts(ws)[4] == 300, "the last column, with nothing right of it")
+        ws.focus(3)
+        #expect(lefts(ws)[2] == 300)
+        ws.focus(1)
+        #expect(lefts(ws)[0] == 300, "the first column, with nothing left of it")
+    }
+
+    @Test func `Always centres a lone column`() {
+        let frame = strip(1, center: .always).stripLayout().frames[1]!
+        #expect(abs(frame.midX - 500) <= 1)
+    }
+
+    @Test func `Always centres the window, not the gaps beside it`() {
+        var ws = strip(3, width: 0.4, gaps: Gaps(inner: 20, top: 0, bottom: 0, left: 0, right: 0), center: .always)
+        for id: WindowID in [1, 2, 3] {
+            ws.focus(id)
+            let frame = ws.stripLayout().frames[id]!
+            #expect(abs(frame.midX - 500) <= 1, "window \(id)")
+        }
+    }
+
+    @Test func `Always keeps the focused column centred when a column closes`() {
+        var ws = strip(5, width: 0.4, center: .always)
+        ws.focus(3)
+        ws.remove(1)
+        #expect(ws.stripLayout().frames[3]!.minX == 300)
+    }
+
+    @Test func `On overflow, a column that fits beside its neighbour only scrolls into view`() {
+        var ws = strip(5, width: 0.4, center: .onOverflow)
+        #expect(lefts(ws)[4] == 600 + peek, "each new column fits with its neighbour, so the strip ends at the right edge")
+        ws.focus(4)
+        #expect(lefts(ws)[3] == 200 + peek, "already in view: nothing moves")
+    }
+
+    @Test func `On overflow, a far jump checks the neighbour on the side focus came from, not the window left`() {
+        var ws = strip(5, width: 0.4, center: .onOverflow)
+        ws.focus(1)
+        #expect(lefts(ws)[0] == -peek, "1 and 5 don't fit together, but 1 fits beside 2: scrolled just enough")
+    }
+
+    @Test func `On overflow, a column that doesn't fit beside its neighbour is centred`() {
+        var ws = strip(5, width: 0.4, center: .onOverflow)
+        ws.setWidth(ofColumn: 2, 0.7)
+        ws.focus(1)
+        ws.focus(3)
+        #expect(abs(ws.stripLayout().frames[3]!.midX - 500) <= 1, "from the left, 3 doesn't fit beside 2")
+        ws.focus(5)
+        ws.focus(3)
+        #expect(abs(ws.stripLayout().frames[3]!.midX - 500) <= 1, "from the right, 3 doesn't fit beside 4")
+    }
+
+    @Test func `On overflow, the first and last columns are centred past the ends of the strip`() {
+        var ws = strip(5, width: 0.6, center: .onOverflow)
+        #expect(lefts(ws)[4] == 200, "5 doesn't fit beside 4: centred, with empty space right of it")
+        ws.focus(1)
+        #expect(lefts(ws)[0] == 200, "1 doesn't fit beside 2: centred, with empty space left of it")
+    }
+
+    @Test func `On overflow, the strip stays past its end until the next scroll`() {
+        var ws = strip(4, width: 0.4, center: .onOverflow)
+        ws.setWidth(ofColumn: 0, 0.7)
+        ws.focus(1)
+        #expect(lefts(ws)[0] == 150, "1 doesn't fit beside 2: centred past the start")
+        ws.focus(2)
+        #expect(lefts(ws)[1] == 300, "2 doesn't fit beside 1 either, so it is centred too")
+        ws.focus(4)
+        #expect(lefts(ws)[3] == 600 + peek, "4 fits beside 3: scrolled, and back within the ends to the outer gap")
+        ws.focus(3)
+        #expect(lefts(ws)[2] == 200 + peek, "already in view: nothing moves")
+    }
+
+    @Test func `On overflow stopping at the ends, centring stops at the ends of the strip`() {
+        var ws = strip(5, width: 0.6, center: .onOverflowStopAtEnds)
+        #expect(lefts(ws)[4] == 400 + peek, "5 doesn't fit beside 4, but the strip doesn't scroll past its end")
+        ws.focus(1)
+        #expect(lefts(ws)[0] == -peek, "1 doesn't fit beside 2, but the strip doesn't scroll past its start")
+    }
+
+    @Test func `A reloaded config that stops at the ends brings a strip past its end back`() {
+        var ws = strip(5, width: 0.6, center: .onOverflow)
+        ws.settings.centerFocusedColumn = .onOverflowStopAtEnds
+        #expect(lefts(ws)[4] == 400 + peek)
     }
 }

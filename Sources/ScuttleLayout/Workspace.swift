@@ -29,13 +29,17 @@ public struct Workspace: Equatable, Sendable {
         public var fullscreenWidth: Double
         /// A lone window's share, or nil to keep using the fullscreen width.
         public var loneWindowWidth: Double?
+        /// When focusing a column centres it.
+        public var centerFocusedColumn: CenterFocusedColumn
 
         public init(columnWidth: Double = 0.5, presetColumnWidths: [Double] = [0.33333, 0.5, 0.66667],
-                    fullscreenWidth: Double = 1, loneWindowWidth: Double? = nil) {
+                    fullscreenWidth: Double = 1, loneWindowWidth: Double? = nil,
+                    centerFocusedColumn: CenterFocusedColumn = .never) {
             self.columnWidth = columnWidth
             self.presetColumnWidths = presetColumnWidths
             self.fullscreenWidth = fullscreenWidth
             self.loneWindowWidth = loneWindowWidth
+            self.centerFocusedColumn = centerFocusedColumn
         }
     }
 
@@ -57,8 +61,11 @@ public struct Workspace: Equatable, Sendable {
     var isFullscreen = false
     /// The window shown fullscreen over the strip, if any.
     public var fullscreen: WindowID? { isFullscreen ? focused : nil }
-    /// How far the strip is scrolled, in points from its start. The layout clamps it.
+    /// How far the strip is scrolled, in points from its start. The layout clamps it, unless `scrollsPastEnds`.
     var scrollOffset: CGFloat = 0
+    /// Whether `scrollOffset` was left past an end of the strip on purpose: `center-focused-column = on-overflow`
+    /// centred the first or last column, which leaves empty space beside it, as in niri.
+    var scrollsPastEnds = false
 
     /// An empty workspace.
     public init(frame: Frame, settings: Settings = Settings()) {
@@ -128,9 +135,10 @@ public struct Workspace: Equatable, Sendable {
     /// Focus a window and scroll its column into view. Ends fullscreen unless it is the fullscreen window.
     public mutating func focus(_ id: WindowID) {
         guard contains(id) else { return }
+        let previous = focused
         if focused != id { isFullscreen = false }
         focused = id
-        reveal(id)
+        reveal(id, from: previous)
     }
 
     /// Scrolls as little as shows the focused column whole again, after its width or a neighbour's changed for

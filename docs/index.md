@@ -148,7 +148,7 @@ defaults write com.apple.dock workspaces-auto-swoosh -bool true && killall Dock
 - [dinky](https://github.com/mikker/Dinky) (MIT) by Mikkel Malmberg. scuttle is
   a fork of dinky with everything but the scrolling layout removed.
 - [niri](https://github.com/YaLTeR/niri): the scrolling layout, preset column
-  widths and maximizing columns.
+  widths, maximizing columns and centering the focused column.
 - [yabai](https://github.com/asmvik/yabai) (MIT): SkyLight function
   signatures, window filtering, focus and event handling. Only the parts that
   work with SIP on.

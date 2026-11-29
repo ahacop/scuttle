@@ -215,6 +215,8 @@ public struct WorkspaceLayout: Equatable {
     public var columnWidth: Double
     /// The widths `switch-preset-column-width` steps through, narrowest first.
     public var presetColumnWidths: [Double]
+    /// When focusing a column centres it.
+    public var centerFocusedColumn: CenterFocusedColumn = .never
 }
 
 extension Config {
@@ -225,7 +227,8 @@ extension Config {
         WorkspaceLayout(tiling: settings(forWorkspace: number, on: monitor).tiling,
                         fullscreenWidth: fullscreenWidth(forWorkspace: number, on: monitor),
                         loneWindowWidth: loneWindowWidth(forWorkspace: number, on: monitor),
-                        columnWidth: scrolling.columnWidth, presetColumnWidths: scrolling.presetColumnWidths)
+                        columnWidth: scrolling.columnWidth, presetColumnWidths: scrolling.presetColumnWidths,
+                        centerFocusedColumn: scrolling.centerFocusedColumn)
     }
 
     /// The settings of the workspace with this number, the top-level ones for an unnumbered workspace. On
@@ -269,6 +272,19 @@ extension Table {
     }
 }
 
+/// `[scrolling] center-focused-column`: when focusing a column centres it, as niri's option of the same name.
+public enum CenterFocusedColumn: String, CaseIterable, Sendable {
+    /// Scroll just enough to show the column whole.
+    case never
+    /// Always centre the focused column, even the first or last, leaving the display's edge empty.
+    case always
+    /// Centre a column that doesn't fit on the display beside its neighbour on the side focus came from, past the
+    /// ends of the strip too, as niri does.
+    case onOverflow = "on-overflow"
+    /// As `on-overflow`, but the strip doesn't scroll past either end.
+    case onOverflowStopAtEnds = "on-overflow-stop-at-ends"
+}
+
 /// `[scrolling]`: the strip's columns.
 public struct Scrolling: Equatable {
     /// A new column's width, as a share of the display's width inside the outer gaps. niri's default is half.
@@ -276,6 +292,7 @@ public struct Scrolling: Equatable {
     /// The widths `switch-preset-column-width` steps through, as shares, sorted narrowest first. niri's default
     /// thirds.
     public var presetColumnWidths = [0.33333, 0.5, 0.66667]
+    public var centerFocusedColumn = CenterFocusedColumn.never
 
     public init() {}
 
@@ -288,6 +305,7 @@ public struct Scrolling: Equatable {
             }
             presetColumnWidths = presets.sorted()
         }
+        centerFocusedColumn = try t.choice("center-focused-column") ?? centerFocusedColumn
         try t.done()
     }
 }

@@ -33,6 +33,7 @@ extension Config {
     [scrolling]
     column-width = 0.5              # a new column's share of the display
     preset-column-widths = [0.33333, 0.5, 0.66667]   # the widths for switch-preset-column-width
+    center-focused-column = 'never' # or 'always', 'on-overflow', 'on-overflow-stop-at-ends'
 
 
     [gaps]

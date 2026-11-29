@@ -114,7 +114,8 @@ Every tiled workspace is a strip of columns that can be wider than the display.
 A new window is placed in a new column to the right of the focused one, at
 `column-width`. If all columns fit on the display, the first one starts at the
 left edge. When a column is
-focused, the strip is scrolled just enough to show all of it. The commands for
+focused, the strip is scrolled just enough to show all of it, unless
+`center-focused-column` says to center it. The commands for
 changing widths are covered in [Columns](columns.md).
 
 Windows can't be partly hidden on macOS, so a column scrolled out of view is
@@ -131,6 +132,7 @@ by hovering over it. Click it to scroll it into view.
 |---|---|---|
 | `column-width` | `0.5` | The width of a new column, as a share of the display inside the outer gaps. From `0.1` to `1`. |
 | `preset-column-widths` | `[0.33333, 0.5, 0.66667]` | The widths used by `switch-preset-column-width`, as shares of the display. Each from `0.1` to `1`. |
+| `center-focused-column` | `'never'` | Where a focused column is scrolled to, as niri's option of the same name. `'never'`: just far enough to show all of it. `'always'`: to the middle of the display, the first and last columns too, which leaves the display's edge empty beside them. `'on-overflow'`: to the middle when it doesn't fit on the display beside its neighbour on the side focus came from, else just far enough. A centered first or last column leaves empty space beside it, as in niri. `'on-overflow-stop-at-ends'`: the same, but the strip doesn't scroll past either end, so a first or last column stops at the display's edge. A column wider than the display is always centered. |
 
 </div>
 
@@ -529,6 +531,7 @@ fullscreen-width = 1.0          # share of the display width for a fullscreen or
 [scrolling]
 column-width = 0.5              # a new column's share of the display
 preset-column-widths = [0.33333, 0.5, 0.66667]   # the widths for switch-preset-column-width
+center-focused-column = 'never' # or 'always', 'on-overflow', 'on-overflow-stop-at-ends'
 
 
 [gaps]

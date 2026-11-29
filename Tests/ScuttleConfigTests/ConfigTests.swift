@@ -555,6 +555,18 @@ struct ConfigTests {
         assertError("[drag]\nghost = true\n", path: "drag.ghost", line: 2, contains: "unknown key")
     }
 
+    @Test func `Focused columns are centred only when asked`() throws {
+        #expect(Scrolling().centerFocusedColumn == .never, "niri's default")
+        let config = try Config.parse("[scrolling]\ncenter-focused-column = 'on-overflow'\n")
+        #expect(config.scrolling.centerFocusedColumn == .onOverflow)
+        #expect(config.layout(forWorkspace: 1).centerFocusedColumn == .onOverflow, "every workspace takes it")
+        #expect(try Config.parse("[scrolling]\ncenter-focused-column = 'always'\n").scrolling.centerFocusedColumn == .always)
+        assertError("[scrolling]\ncenter-focused-column = 'sometimes'\n", path: "scrolling.center-focused-column",
+                    line: 2, contains: "'never', 'always', 'on-overflow', 'on-overflow-stop-at-ends'")
+        #expect(try Config.parse("[scrolling]\ncenter-focused-column = 'on-overflow-stop-at-ends'\n")
+            .scrolling.centerFocusedColumn == .onOverflowStopAtEnds)
+    }
+
     @Test func `Modifier sides`() throws {
         #expect(Config.default.modifiers == ModifierSides())
         let config = try Config.parse("[modifiers]\nalt = 'left'\nshift = 'right'\n")

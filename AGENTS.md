@@ -21,7 +21,8 @@ Check claims about features against this list and the docs, not against other ti
 - Width is the only size a command changes: `switch-preset-column-width`, `maximize-column`, `resize width ±n`,
   `balance-sizes`, and dragging a window's left or right edge.
 - Columns are reordered with `move left|right` and by dragging a window onto another column.
-- `focus left|right` moves between columns and scrolls the strip just enough to show the focused one. Columns
+- `focus left|right` moves between columns and scrolls the strip just enough to show the focused one, or centers it
+  as `[scrolling] center-focused-column` says (`never`, `always`, `on-overflow`, `on-overflow-stop-at-ends`). Columns
   scrolled out of view hang over the display's edge, since macOS can't clip windows.
 - Other things that move windows: a window opening or closing (neighbours make or fill room), `layout
   floating|tiling`, `move-window-to-workspace`, `move-window-to-display`, a display connecting or disconnecting.

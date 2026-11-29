@@ -39,6 +39,20 @@ public enum Side: Equatable, Sendable {
     var step: Int { self == .right ? 1 : -1 }
 }
 
+/// When focusing a column centres it on the display, as niri's `center-focused-column`.
+public enum CenterFocusedColumn: String, CaseIterable, Sendable {
+    /// Scroll as little as shows the column whole.
+    case never
+    /// Keep the focused column centred, the first and last too, past the ends of the strip.
+    case always
+    /// Centre a column that doesn't fit on the display beside its neighbour on the side focus came from, the first
+    /// and last too, past the ends of the strip, as niri does.
+    case onOverflow = "on-overflow"
+    /// As `onOverflow`, but the strip doesn't scroll past either end, so a centred first or last column stops at
+    /// the display's edge.
+    case onOverflowStopAtEnds = "on-overflow-stop-at-ends"
+}
+
 /// A direction for `focus` and displays. Left and right are also sides of a strip; up and down only ever lead
 /// to another display.
 public enum Direction: Equatable, Sendable {

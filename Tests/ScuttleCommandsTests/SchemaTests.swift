@@ -78,6 +78,7 @@ struct SchemaTests {
         [scrolling]
         column-width = 0.5
         preset-column-widths = [0.25, 0.5, 0.75]
+        center-focused-column = 'on-overflow'
 
         [gaps]
         inner = 4

@@ -37,7 +37,8 @@ extension DisplayModel {
 extension Workspace.Settings {
     init(_ layout: WorkspaceLayout) {
         self.init(columnWidth: layout.columnWidth, presetColumnWidths: layout.presetColumnWidths,
-                  fullscreenWidth: layout.fullscreenWidth, loneWindowWidth: layout.loneWindowWidth)
+                  fullscreenWidth: layout.fullscreenWidth, loneWindowWidth: layout.loneWindowWidth,
+                  centerFocusedColumn: .init(rawValue: layout.centerFocusedColumn.rawValue) ?? .never)
     }
 }
 
