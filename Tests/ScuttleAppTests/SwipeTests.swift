@@ -126,8 +126,7 @@ struct SwipeSessionTests {
 struct SwipeCoordinatorTests {
     private func coordinator() -> Coordinator {
         // No start(), subscriptions, AX calls, frame writes or global AppState.
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent("scuttle-swipe-\(UUID())")
-        let coordinator = Coordinator(displays: DisplayModel(), config: Config(), applier: FrameApplier(supportURL: support))
+        let coordinator = Coordinator(displays: DisplayModel(), config: Config(), applier: FrameApplier())
         var workspace = Workspace(bounds: CGRect(x: 0, y: 0, width: 1000, height: 600))
         workspace.insert(1); workspace.insert(2); workspace.focus(1)
         coordinator.workspaces[10] = workspace

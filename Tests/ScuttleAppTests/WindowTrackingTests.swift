@@ -33,10 +33,9 @@ struct WindowTrackingTests {
                               isMain: true, spaces: [10, 20, 30], userSpaces: [10, 20], currentSpaceID: 10)
         let displays = DisplayModel(readSnapshot: { [display] })
         displays.reconcile()
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent("scuttle-tracking-\(UUID())")
         var config = Config()
         if let blockNativeFullscreen { config.blockNativeFullscreen = blockNativeFullscreen }
-        let owner = Coordinator(displays: displays, config: config, applier: FrameApplier(supportURL: support))
+        let owner = Coordinator(displays: displays, config: config, applier: FrameApplier())
         let window = Window(identity: .init(id: 900_079, pid: -1, firstSeen: .distantPast),
                             appName: "Editor", bundleID: "com.example.editor", spaceID: space,
                             isOrderedIn: true, isDocument: true, isVisible: true)

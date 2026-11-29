@@ -5,9 +5,7 @@ import Testing
 struct FrameApplierLifecycleTests {
     /// Construct the production writer, but never look up an AX element, submit a PID, or touch user storage.
     @Test func disableOrQuitInOverviewAdmitsRestorationButNotStaleLayoutWork() throws {
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: support) }
-        let applier = FrameApplier(supportURL: support)
+        let applier = FrameApplier()
         let oldLayout = try #require(applier.permit)
         applier.updateLayoutState(enabled: true, overview: true)
         #expect(applier.permit == nil)
@@ -29,9 +27,7 @@ struct FrameApplierLifecycleTests {
     }
 
     @Test func repeatedEnabledStatePropagationDoesNotCancelCurrentLayout() throws {
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: support) }
-        let applier = FrameApplier(supportURL: support)
+        let applier = FrameApplier()
         let current = try #require(applier.permit)
         applier.updateLayoutState(enabled: true, overview: false)
         #expect(applier.allows(current))

@@ -24,14 +24,7 @@ final class FrameApplier {
     private let passes = LatestPasses()
     private let writes = FrameWrites()
 
-    init(supportURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("scuttle")) {
-        // Minimum sizes were once saved by app and given to every window of it in every session. A minimum is one
-        // window's, and can be a passing state of it: VMware once held a window at 3774 points wide, and every
-        // VMware window was laid out that wide from then on, since nothing asks a window for less than its minimum.
-        for name in ["minimum-sizes.json", "learned-minimum-sizes.json"] {
-            try? FileManager.default.removeItem(at: supportURL.appendingPathComponent(name))
-        }
+    init() {
         scheduler = FrameScheduler(
             beforeBatch: { pid in Self.suppressEnhancedUI(pid) },
             // All zeros: the app has not told the window server its windows' limits yet.

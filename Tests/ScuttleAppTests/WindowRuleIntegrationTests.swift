@@ -22,8 +22,7 @@ struct WindowRuleIntegrationTests {
         run = 'layout floating'
         \(extra)
         """)
-        let support = FileManager.default.temporaryDirectory.appendingPathComponent("scuttle-pr59-\(UUID())")
-        return Coordinator(displays: DisplayModel(), config: config, applier: FrameApplier(supportURL: support))
+        return Coordinator(displays: DisplayModel(), config: config, applier: FrameApplier())
     }
 
     @Test func auxiliaryExclusionSkipsAllCommandsInTheRule() throws {

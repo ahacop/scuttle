@@ -6,8 +6,7 @@ import ScuttleConfig
 struct ClassificationSettlementTests {
     private func coordinator() -> Coordinator {
         Coordinator(displays: DisplayModel(), config: Config(),
-                    applier: FrameApplier(supportURL: FileManager.default.temporaryDirectory
-                        .appendingPathComponent("scuttle-settlement-\(UUID())")))
+                    applier: FrameApplier())
     }
 
     @Test func eventBurstCannotConsumeTheSettlingInterval() {

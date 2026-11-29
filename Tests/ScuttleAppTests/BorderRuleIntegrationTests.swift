@@ -19,8 +19,7 @@ struct BorderRuleIntegrationTests {
 
     private func coordinator(config: Config, facts: WindowFactsCache, windows: [Window] = []) -> Coordinator {
         Coordinator(displays: DisplayModel(), config: config,
-                    applier: FrameApplier(supportURL: FileManager.default.temporaryDirectory
-                        .appendingPathComponent("scuttle-borders-\(UUID())")),
+                    applier: FrameApplier(),
                     windowFacts: facts, model: WindowModel(windows: windows))
     }
 
