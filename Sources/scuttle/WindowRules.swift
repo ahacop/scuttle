@@ -14,26 +14,29 @@ final class ClassificationSettlement {
 }
 
 extension Coordinator {
+    /// How long one classification may hold the main thread reading AX, across all its reads.
+    static let classificationTime: TimeInterval = 0.5
+
     /// Classify only once AX is usable or its settling interval expires. Rules run only on the final snapshot.
     func classify(_ window: Window) -> (floating: Bool, runsRules: Bool)? {
-        guard let element = axWindow(pid: window.pid, wid: window.id, timeout: FrameApplier.timeout) else {
+        let reads = AXReads(within: Self.classificationTime)
+        guard let element = reads.window(pid: window.pid, wid: window.id) else {
             return awaitClassification(window.id, unsettled: true) ? nil : (true, false)
         }
-        let subrole = axString(element, kAXSubroleAttribute)
+        let subrole = reads.string(element, kAXSubroleAttribute)
         let kind = windowKind(subrole: subrole) ?? .panel
-        var settable: DarwinBoolean = false
-        AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable)
         // A window whose app locks its size while active can be resized all the same. See SizeLock.swift.
-        let resizable = settable.boolValue || SizeLock.applies(toBundleID: window.bundleID)
-        let title = axString(element, kAXTitleAttribute) ?? ""
-        let identifier = axString(element, "AXIdentifier").flatMap { $0.isEmpty ? nil : $0 }
-        var minimized: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &minimized)
-        let unsettled = Self.isUnsettled(subrole: subrole, kind: kind, resizable: resizable,
-                                         minimized: (minimized as? NSNumber)?.boolValue ?? false)
+        let resizable = reads.isSettable(element, kAXSizeAttribute) || SizeLock.applies(toBundleID: window.bundleID)
+        let title = reads.string(element, kAXTitleAttribute) ?? ""
+        let identifier = reads.string(element, "AXIdentifier").flatMap { $0.isEmpty ? nil : $0 }
+        let minimized = (reads.value(element, kAXMinimizedAttribute) as? NSNumber)?.boolValue ?? false
+        // Facts cut short by the time limit are read again, as unsettled ones are, so a slow app's title is not
+        // taken as empty and matched against `[[rules]]`.
+        let unsettled = reads.incomplete
+            || Self.isUnsettled(subrole: subrole, kind: kind, resizable: resizable, minimized: minimized)
         if awaitClassification(window.id, unsettled: unsettled) { return nil }
         return classify(window, kind: kind, resizable: resizable, title: title, identifier: identifier,
-                        lacksFullscreen: lacksFullscreen(element, bundleID: window.bundleID))
+                        lacksFullscreen: lacksFullscreen(element, bundleID: window.bundleID, reads: reads))
     }
 
     /// Whether a window's Accessibility facts are not yet the ones to classify it by. Standard windows can
@@ -114,11 +117,13 @@ func enqueueRule(_ command: Command, _ window: WindowID) {
 /// AeroSpace's heuristic: a standard window whose fullscreen button is missing or disabled was not made to be
 /// big, such as Finder's copy progress, About This Mac or Calculator. Apps that can hide their title bar, and
 /// Chrome, whose torn-off tab enables its button a moment late, are left to tile.
-private func lacksFullscreen(_ element: AXUIElement, bundleID: String?) -> Bool {
+private func lacksFullscreen(_ element: AXUIElement, bundleID: String?, reads: AXReads) -> Bool {
     if let bundleID, titleBarOptional.contains(bundleID) { return false }
-    let fullscreen = buttonEnabled(element, kAXFullScreenButtonAttribute)
+    let fullscreen = buttonEnabled(element, kAXFullScreenButtonAttribute, reads: reads)
     // Ghostty with its title bar hidden has no close button either.
-    if bundleID == "com.mitchellh.ghostty" { return !fullscreen && buttonEnabled(element, kAXCloseButtonAttribute) }
+    if bundleID == "com.mitchellh.ghostty" {
+        return !fullscreen && buttonEnabled(element, kAXCloseButtonAttribute, reads: reads)
+    }
     return !fullscreen
 }
 
@@ -128,16 +133,10 @@ private let titleBarOptional: Set<String> = [
     "org.qutebrowser.qutebrowser", "org.gnu.Emacs", "com.microsoft.VSCode", "com.vscodium",
 ]
 
-private func buttonEnabled(_ element: AXUIElement, _ attribute: String) -> Bool {
-    var button: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &button) == .success,
-          let button, CFGetTypeID(button) == AXUIElementGetTypeID() else { return false }
-    // The timeout is per element, and the button's would otherwise be the 6 s default, on the main thread.
-    let buttonElement = button as! AXUIElement
-    AXUIElementSetMessagingTimeout(buttonElement, FrameApplier.timeout)
-    var enabled: CFTypeRef?
-    AXUIElementCopyAttributeValue(buttonElement, kAXEnabledAttribute as CFString, &enabled)
-    return enabled as? Bool == true
+private func buttonEnabled(_ element: AXUIElement, _ attribute: String, reads: AXReads) -> Bool {
+    guard let button = reads.value(element, attribute), CFGetTypeID(button) == AXUIElementGetTypeID() else { return false }
+    // The button is an element of its own, its time limit set by `reads` as the window's is.
+    return reads.value(button as! AXUIElement, kAXEnabledAttribute) as? Bool == true
 }
 
 extension Config {

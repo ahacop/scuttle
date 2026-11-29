@@ -7,11 +7,14 @@ struct WindowFacts: Equatable {
     var kind: WindowKind?
     var identifier: String?
 
+    /// Nil when its reads run out of time: a cut-short read would replace good facts.
     static func read(_ window: Window) -> WindowFacts? {
-        guard let element = axWindow(pid: window.pid, wid: window.id, timeout: FrameApplier.timeout) else { return nil }
-        return WindowFacts(title: axString(element, kAXTitleAttribute) ?? "",
-                           kind: windowKind(subrole: axString(element, kAXSubroleAttribute)),
-                           identifier: axString(element, "AXIdentifier").flatMap { $0.isEmpty ? nil : $0 })
+        let reads = AXReads(within: Coordinator.classificationTime)
+        guard let element = reads.window(pid: window.pid, wid: window.id) else { return nil }
+        let facts = WindowFacts(title: reads.string(element, kAXTitleAttribute) ?? "",
+                                kind: windowKind(subrole: reads.string(element, kAXSubroleAttribute)),
+                                identifier: reads.string(element, "AXIdentifier").flatMap { $0.isEmpty ? nil : $0 })
+        return reads.incomplete ? nil : facts
     }
 }
 
@@ -109,10 +112,4 @@ func windowKind(subrole: String?) -> WindowKind? {
     case "AXSheet": .sheet
     default: .panel
     }
-}
-
-func axString(_ element: AXUIElement, _ attribute: String) -> String? {
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
-    return value as? String
 }

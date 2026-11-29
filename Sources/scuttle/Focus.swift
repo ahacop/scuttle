@@ -17,21 +17,35 @@ func windowPID(_ wid: WindowID) -> pid_t? {
 func axWindow(pid: pid_t, wid: WindowID, timeout: Float) -> AXUIElement? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, timeout)
-    var value: CFTypeRef?
-    AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
-    let windows = value as? [AXUIElement] ?? []
-    guard let window = windows.first(where: { axWindowID($0) == wid })
-        ?? [kAXMainWindowAttribute, kAXFocusedWindowAttribute].lazy.compactMap({ axElement(app, $0) })
-            .first(where: { axWindowID($0) == wid }) else { return nil }
+    guard let window = findAXWindow(wid, of: app, copy: { element, attribute in
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
+    }) else { return nil }
     AXUIElementSetMessagingTimeout(window, timeout)
     return window
 }
 
+/// The app's window with this ID, by the app's window list, else its main or focused window. `copy` reads an
+/// attribute, under whatever time limit the caller keeps.
+func findAXWindow(_ wid: WindowID, of app: AXUIElement,
+                  copy: (AXUIElement, String) -> CFTypeRef?) -> AXUIElement? {
+    let windows = copy(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    if let window = windows.first(where: { axWindowID($0) == wid }) { return window }
+    for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
+        if let window = axElement(copy(app, attribute)), axWindowID(window) == wid { return window }
+    }
+    return nil
+}
+
+private func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+    guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return (value as! AXUIElement)
+}
+
 private func axElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
     var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-          let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-    return (value as! AXUIElement)
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+    return axElement(value)
 }
 
 private func axWindowID(_ element: AXUIElement) -> WindowID? {
