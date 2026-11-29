@@ -20,17 +20,13 @@ extension Workspace {
 
     /// Put a window in a new column right of the focused one, at the default width.
     mutating func insertColumn(_ id: WindowID) {
-        let index = focused.flatMap { columns.firstIndex(of: $0) }.map { $0 + 1 } ?? columns.count
-        columns.insert(id, at: index)
-        columnWidths[id] = columnWidth
+        let index = focused.flatMap(index(of:)).map { $0 + 1 } ?? columns.count
+        columns.insert(Column(id, width: columnWidth), at: index)
     }
-
-    /// The width of column `index` as a share.
-    func width(ofColumn index: Int) -> Double { columnWidths[columns[index]] ?? columnWidth }
 
     /// Give column `index` the width `share`, kept between the narrowest a column goes and the whole screen.
     mutating func setWidth(ofColumn index: Int, _ share: Double) {
-        columnWidths[columns[index]] = min(max(share, Self.minimumColumnWidth), 1)
+        columns[index].width = min(max(share, Self.minimumColumnWidth), 1)
     }
 
     /// Where the columns go: inside the outer gaps, and with more than one column also clear of the parked
@@ -39,7 +35,7 @@ extension Workspace {
     var stripArea: CGRect {
         let area = gaps.inset(bounds)
         guard columns.count > 1 else { return area }
-        let clear = Self.peek + gaps.horizontal / 2
+        let clear = Self.peek + gaps.inner / 2
         let left = walls.contains(.left) ? 0 : max(clear - gaps.left, 0)
         let right = walls.contains(.right) ? 0 : max(clear - gaps.right, 0)
         return CGRect(x: area.minX + left, y: area.minY, width: area.width - left - right, height: area.height)
@@ -50,13 +46,13 @@ extension Workspace {
     /// share of the screen, shrunk to its window's maximum width and grown to fit its minimum, which wins where
     /// the two disagree.
     func columnSpans(in area: CGRect) -> [(start: CGFloat, width: CGFloat)] {
-        let count = columns.count, gap = gaps.horizontal
+        let count = columns.count, gap = gaps.inner
         var start: CGFloat = 0
-        return columns.indices.map { i in
+        return columns.enumerated().map { i, column in
             let insets = (i > 0 ? gap / 2 : 0) + (i < count - 1 ? gap / 2 : 0)
-            let minimum = minimumSizes[columns[i]]?.width ?? 0
-            let maximum = maximumSizes[columns[i]].flatMap { $0.width > 0 ? $0.width : nil } ?? .greatestFiniteMagnitude
-            let width = max(min((area.width * CGFloat(width(ofColumn: i))).rounded(), maximum + insets), minimum + insets)
+            let minimum = column.minimumWidth ?? 0
+            let maximum = column.maximumWidth.flatMap { $0 > 0 ? $0 : nil } ?? .greatestFiniteMagnitude
+            let width = max(min((area.width * CGFloat(column.width)).rounded(), maximum + insets), minimum + insets)
             defer { start += width }
             return (start, width)
         }
@@ -75,7 +71,7 @@ extension Workspace {
     /// Scroll as little as shows the window's column whole, as Hyprland's `fit` does. A column wider than the
     /// screen is centred.
     mutating func reveal(_ id: WindowID) {
-        guard let index = columns.firstIndex(of: id) else { return }
+        guard let index = index(of: id) else { return }
         let area = stripArea, spans = columnSpans(in: area), column = spans[index]
         let current = offset(for: spans, in: area)
         scrollOffset = column.width > area.width
@@ -88,15 +84,15 @@ extension Workspace {
     func stripLayout() -> Layout {
         var result = Layout()
         let area = stripArea, spans = columnSpans(in: area), offset = offset(for: spans, in: area)
-        let gap = gaps.horizontal, last = columns.count - 1
-        let front = focused.flatMap { columns.firstIndex(of: $0) } ?? 0
+        let gap = gaps.inner, last = columns.count - 1
+        let front = focused.flatMap(index(of:)) ?? 0
         for i in columns.indices.sorted(by: { (abs($0 - front), $0) < (abs($1 - front), $1) }) {
             let span = spans[i]
             let lead = i > 0 ? gap / 2 : 0, trail = i < last ? gap / 2 : 0
             let x = area.minX + span.start - offset
             let (a, b) = ((x + lead).rounded(), (x + span.width - trail).rounded())
-            result.frames[columns[i]] = CGRect(x: a, y: area.minY, width: b - a, height: area.height)
-            result.order.append(columns[i])
+            result.frames[columns[i].window] = CGRect(x: a, y: area.minY, width: b - a, height: area.height)
+            result.order.append(columns[i].window)
         }
         return result
     }
@@ -113,19 +109,19 @@ extension Workspace {
 
     /// Whether the strip shows the whole window now.
     public func isInView(_ id: WindowID) -> Bool {
-        guard let frame = tiledLayout().frames[id] else { return true }
+        guard let frame = stripLayout().frames[id] else { return true }
         return frame.minX >= bounds.minX - 1 && frame.maxX <= bounds.maxX + 1
     }
 
     /// Grow (positive) or shrink the focused window's column by `delta` points. False when nothing visibly changed.
     mutating func resizeColumn(by delta: CGFloat) -> Bool {
-        guard let focused, let column = columns.firstIndex(of: focused) else { return false }
-        let old = width(ofColumn: column)
-        let (before, offset) = (tiledLayout(), scrollOffset)
+        guard let focused, let column = index(of: focused) else { return false }
+        let old = columns[column].width
+        let (before, offset) = (stripLayout(), scrollOffset)
         setWidth(ofColumn: column, old + Double(delta / stripArea.width))
         reveal(focused)
         // A step the minimum sizes swallow whole is undone, so the width does not drift out of sight.
-        guard tiledLayout() == before else { return true }
+        guard stripLayout() == before else { return true }
         setWidth(ofColumn: column, old)
         scrollOffset = offset
         return false
@@ -136,16 +132,16 @@ extension Workspace {
     /// changed.
     @discardableResult
     public mutating func switchPresetColumnWidth() -> Bool {
-        guard let focused, let column = columns.firstIndex(of: focused), let first = presetColumnWidths.first else {
+        guard let focused, let column = index(of: focused), let first = presetColumnWidths.first else {
             return false
         }
-        let current = width(ofColumn: column)
+        let current = columns[column].width
         let next = presetColumnWidths.first { $0 > current + 0.001 } ?? first
         // Ending fullscreen counts as a change: the column's width shows again.
         let wasFullscreen = isFullscreen
         isFullscreen = false
         guard abs(next - current) > 1e-9 else { return wasFullscreen }
-        maximizedFrom[focused] = nil
+        columns[column].widthBeforeMaximize = nil
         setWidth(ofColumn: column, next)
         reveal(focused)
         return true
@@ -156,18 +152,19 @@ extension Workspace {
     /// maximizes. False when there is no column.
     @discardableResult
     public mutating func toggleMaximizedColumn() -> Bool {
-        guard let focused, let column = columns.firstIndex(of: focused) else { return false }
-        let current = width(ofColumn: column)
+        guard let focused, let column = index(of: focused) else { return false }
+        let current = columns[column].width
         // From fullscreen, which hides the column's width, maximizing is what the window is asked for.
         if isFullscreen {
             isFullscreen = false
             if current >= 1 - 1e-9 { reveal(focused); return true }
         }
         if current >= 1 - 1e-9 {
-            let restored = maximizedFrom.removeValue(forKey: focused) ?? columnWidth
+            let restored = columns[column].widthBeforeMaximize ?? columnWidth
+            columns[column].widthBeforeMaximize = nil
             setWidth(ofColumn: column, restored < 1 - 1e-9 ? restored : columnWidth)
         } else {
-            maximizedFrom[focused] = current
+            columns[column].widthBeforeMaximize = current
             setWidth(ofColumn: column, 1)
         }
         reveal(focused)

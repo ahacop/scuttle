@@ -73,4 +73,47 @@ struct ReplaceTests {
         ws.replace(1, with: 2)
         #expect(ws.windows == [1, 2])
     }
+
+    @Test func `Replace keeps the column's width and focus but not the old window's limits`() {
+        var ws = workspace(2)
+        ws.switchPresetColumnWidth()
+        ws.limit(2, minimum: 300, maximum: 900)
+        let width = ws.column(of: 2)!.width
+        ws.replace(2, with: 9)
+        #expect(ws.windows == [1, 9])
+        #expect(ws.focused == 9)
+        #expect(ws.column(of: 9) == Column(9, width: width))
+    }
+}
+
+struct ColumnModelTests {
+    @Test func `A column's width moves with its window`() {
+        var ws = workspace(2)
+        ws.switchPresetColumnWidth()
+        let wide = ws.column(of: 2)!.width
+        let moved = ws.move(.left)
+        #expect(moved)
+        #expect(ws.windows == [2, 1])
+        #expect(ws.columns.map(\.width) == [wide, ws.columnWidth])
+    }
+
+    @Test func `Width limits report whether they changed, and drop windows not listed`() {
+        var ws = workspace(2)
+        let first = ws.setWidthLimits(minimum: [1: 400], maximum: [2: 600])
+        let again = ws.setWidthLimits(minimum: [1: 400], maximum: [2: 600])
+        #expect(first && !again)
+        #expect(ws.column(of: 1)?.minimumWidth == 400)
+        #expect(ws.column(of: 2)?.maximumWidth == 600)
+        let cleared = ws.setWidthLimits(minimum: [:], maximum: [:])
+        #expect(cleared)
+        #expect(ws.columns.allSatisfy { $0.minimumWidth == nil && $0.maximumWidth == nil })
+    }
+
+    @Test func `The strip has edges only left and right`() {
+        let ws = workspace(3)
+        #expect(ws.edgeWindow(.left) == 1)
+        #expect(ws.edgeWindow(.right) == 3)
+        #expect(ws.edgeWindow(.up) == nil)
+        #expect(ws.edgeWindow(.down) == nil)
+    }
 }

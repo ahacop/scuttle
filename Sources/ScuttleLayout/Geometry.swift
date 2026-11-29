@@ -1,8 +1,8 @@
 import CoreGraphics
 
-/// Gaps in points: `horizontal` between columns, the rest at the workspace edge.
+/// Gaps in points: `inner` between columns, the rest at the workspace edge.
 public struct Gaps: Equatable, Sendable {
-    public var horizontal: CGFloat
+    public var inner: CGFloat
     public var top: CGFloat
     public var bottom: CGFloat
     public var left: CGFloat
@@ -11,8 +11,8 @@ public struct Gaps: Equatable, Sendable {
     /// No gaps at all.
     public static let zero = Gaps(all: 0)
 
-    public init(horizontal: CGFloat, top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat) {
-        self.horizontal = horizontal
+    public init(inner: CGFloat, top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat) {
+        self.inner = inner
         self.top = top
         self.bottom = bottom
         self.left = left
@@ -21,7 +21,7 @@ public struct Gaps: Equatable, Sendable {
 
     /// The same gap everywhere.
     public init(all: CGFloat) {
-        self.init(horizontal: all, top: all, bottom: all, left: all, right: all)
+        self.init(inner: all, top: all, bottom: all, left: all, right: all)
     }
 
     /// `rect` shrunk by the outer gaps. Rects are top-left origin, as AX uses.

@@ -27,7 +27,7 @@ struct MinimumSizeTests {
 
     @Test func `Resize stops at the minimum`() {
         var ws = workspace(2) // 2 focused
-        ws.minimumSizes = [2: CGSize(width: 450, height: 0)]
+        ws.limit(2, minimum: 450)
         #expect(ws.resize(by: -100) == true)
         #expect(ws.layout().frames[2]?.width == 450)
         #expect(ws.resize(by: -100) == false)

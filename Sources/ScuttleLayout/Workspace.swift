@@ -5,8 +5,8 @@ public struct Workspace: Equatable, Sendable {
     /// The Space's visible rect, top-left origin.
     public var bounds: CGRect
     public var gaps: Gaps
-    /// The strip: its columns left to right, one window each, possibly none.
-    public internal(set) var columns: [WindowID] = []
+    /// The strip: its columns left to right, possibly none.
+    public internal(set) var columns: [Column] = []
     /// The focused window, if any.
     public internal(set) var focused: WindowID?
     /// Whether the focused window is shown fullscreen over the strip. Focusing another window or any layout
@@ -18,19 +18,11 @@ public struct Workspace: Equatable, Sendable {
     public var fullscreenWidth = 1.0
     /// A lone window's share, or nil to keep using the fullscreen width.
     public var loneWindowWidth: Double?
-    /// The smallest each window goes: what its app says, or a size it refused to go below. Columns grow to fit them.
-    public var minimumSizes: [WindowID: CGSize] = [:]
-    /// The largest each window goes, where its app says. Columns shrink to them.
-    public var maximumSizes: [WindowID: CGSize] = [:]
     /// The width of a new column, as a share of the width inside the outer gaps.
     public var columnWidth = 0.5
     /// The widths `switch-preset-column-width` steps through, as shares, narrowest first. niri's by default.
     public var presetColumnWidths: [Double] = Workspace.defaultPresetColumnWidths
     public static let defaultPresetColumnWidths = [0.33333, 0.5, 0.66667]
-    /// The width a column had before `maximize-column` widened it, by its window.
-    var maximizedFrom: [WindowID: Double] = [:]
-    /// Each window's column width, as a share.
-    var columnWidths: [WindowID: Double] = [:]
     /// How far the strip is scrolled, in points from its start. The layout clamps it.
     var scrollOffset: CGFloat = 0
     /// The edges of `bounds` with another display beyond them, where a window cannot hang over.
@@ -42,11 +34,17 @@ public struct Workspace: Equatable, Sendable {
         self.gaps = gaps
     }
 
-    /// All windows, left to right.
-    public var windows: [WindowID] { columns }
+    /// All windows, left to right: one per column.
+    public var windows: [WindowID] { columns.map(\.window) }
 
     /// Whether the window is tiled here.
-    public func contains(_ id: WindowID) -> Bool { columns.contains(id) }
+    public func contains(_ id: WindowID) -> Bool { index(of: id) != nil }
+
+    /// The index of the window's column.
+    func index(of id: WindowID) -> Int? { columns.firstIndex { $0.window == id } }
+
+    /// The window's column.
+    public func column(of id: WindowID) -> Column? { index(of: id).map { columns[$0] } }
 
     /// Insert a window as a new column right of the focused one, and focus it.
     public mutating func insert(_ id: WindowID) {
@@ -58,27 +56,36 @@ public struct Workspace: Equatable, Sendable {
     /// Remove a window and its column. If it was focused, focus moves to the column that takes its place: the one
     /// that was on its right, or at the end of the strip the one on its left.
     public mutating func remove(_ id: WindowID) {
-        guard let index = columns.firstIndex(of: id) else { return }
+        guard let index = index(of: id) else { return }
         columns.remove(at: index)
-        columnWidths[id] = nil
-        maximizedFrom[id] = nil
         if focused == id {
             isFullscreen = false
             focused = nil
-            if !columns.isEmpty { focus(columns[min(index, columns.count - 1)]) }
+            if !columns.isEmpty { focus(columns[min(index, columns.count - 1)].window) }
         }
     }
 
-    /// Put `new` in `old`'s place, keeping its size, focus and fullscreen: another tab of the same native tab group
-    /// became the one shown. Does nothing if `old` is not here or `new` already is.
+    /// Put `new` in `old`'s column, keeping its width, focus and fullscreen: another tab of the same native tab
+    /// group became the one shown. The old window's size limits go with it. Does nothing if `old` is not here or
+    /// `new` already is.
     public mutating func replace(_ old: WindowID, with new: WindowID) {
-        guard let index = columns.firstIndex(of: old), !contains(new) else { return }
-        columns[index] = new
+        guard let index = index(of: old), !contains(new) else { return }
+        columns[index].window = new
+        columns[index].minimumWidth = nil
+        columns[index].maximumWidth = nil
         if focused == old { focused = new }
-        minimumSizes[old] = nil
-        maximumSizes[old] = nil
-        columnWidths[new] = columnWidths.removeValue(forKey: old)
-        maximizedFrom[new] = maximizedFrom.removeValue(forKey: old)
+    }
+
+    /// Give each window the narrowest and widest it goes, where known, and forget the limits of those not listed.
+    /// False when nothing changed.
+    @discardableResult
+    public mutating func setWidthLimits(minimum: [WindowID: CGFloat], maximum: [WindowID: CGFloat]) -> Bool {
+        let before = columns
+        for i in columns.indices {
+            columns[i].minimumWidth = minimum[columns[i].window]
+            columns[i].maximumWidth = maximum[columns[i].window]
+        }
+        return columns != before
     }
 
     /// Focus a window and scroll its column into view. Ends fullscreen unless it is the fullscreen window.
@@ -106,16 +113,23 @@ public struct Workspace: Equatable, Sendable {
         return true
     }
 
-    /// The window at the `side` edge: the first or last column, or for up and down the focused one.
+    /// The window at the `side` edge: the first or last column. None for up and down, which the strip has no
+    /// edge at.
     public func edgeWindow(_ side: Direction) -> WindowID? {
-        side.orientation == .vertical ? focused ?? columns.first : side.isForward ? columns.last : columns.first
+        switch side {
+        case .left: columns.first?.window
+        case .right: columns.last?.window
+        case .up, .down: nil
+        }
     }
 
     /// Give every column the default width.
     public mutating func balanceSizes() {
         isFullscreen = false
-        for id in columnWidths.keys { columnWidths[id] = columnWidth }
-        maximizedFrom = [:]
+        for i in columns.indices {
+            columns[i].width = columnWidth
+            columns[i].widthBeforeMaximize = nil
+        }
         if let focused { reveal(focused) }
     }
 
@@ -128,7 +142,7 @@ public struct Workspace: Equatable, Sendable {
     /// `fullscreenWidth` and centred, and comes first; a lone window uses `loneWindowWidth` when set.
     /// Scrolled-out windows are parked where macOS lets them be, see `parked(_:)`.
     public func layout() -> Layout {
-        var result = tiledLayout()
+        var result = stripLayout()
         result.frames = result.frames.mapValues(parked)
         let whole = gaps.inset(bounds)
         if let fullscreen {
@@ -147,10 +161,4 @@ public struct Workspace: Equatable, Sendable {
         let width = (frame.width * share).rounded()
         return CGRect(x: frame.minX + ((frame.width - width) / 2).rounded(), y: frame.minY, width: width, height: frame.height)
     }
-
-    /// The layout ignoring fullscreen, used for geometry questions.
-    func tiledLayout() -> Layout {
-        stripLayout()
-    }
-
 }

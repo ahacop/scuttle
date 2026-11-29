@@ -17,7 +17,7 @@ private func strip(_ n: Int, width: Double = 0.5, gaps: Gaps = .zero, walls: Set
 
 /// Left edges of the windows as the strip lays them out, on screen or not.
 private func lefts(_ ws: Workspace) -> [CGFloat] {
-    let frames = ws.tiledLayout().frames
+    let frames = ws.stripLayout().frames
     return ws.windows.map { frames[$0]!.minX }
 }
 
@@ -123,7 +123,7 @@ struct ScrollingGeometryTests {
 
     @Test func `A column grows to its windows minimum width`() {
         var ws = strip(2)
-        ws.minimumSizes[1] = CGSize(width: 700, height: 0)
+        ws.limit(1, minimum: 700)
         ws.focus(1)
         #expect(ws.layout().frames[1]!.width == 700)
         #expect(lefts(ws) == [-25, 675])
@@ -132,11 +132,11 @@ struct ScrollingGeometryTests {
     @Test func `A column shrinks to its windows maximum width, and its neighbour closes up`() {
         var ws = strip(2)
         let unlimited = lefts(ws)
-        ws.maximumSizes[1] = CGSize(width: 300, height: 5000)
+        ws.limit(1, maximum: 300)
         #expect(ws.layout().frames[1]!.width == 300)
         #expect(ws.layout().frames[2]!.minX - ws.layout().frames[1]!.maxX == 0, "strip(_:) has no gaps")
         #expect(lefts(ws)[0] == unlimited[0])
-        ws.maximumSizes[1] = CGSize(width: 100_000, height: 100_000)
+        ws.limit(1, maximum: 100_000)
         #expect(lefts(ws) == unlimited, "a limit nothing reaches changes nothing")
     }
 
@@ -144,7 +144,7 @@ struct ScrollingGeometryTests {
         var ws = strip(3)
         ws.focus(3)
         ws.insert(4)
-        ws.minimumSizes[4] = CGSize(width: 800, height: 0)
+        ws.limit(4, minimum: 800)
         let edge = strip(4).layout().frames[4]!.maxX
         #expect(ws.layout().frames[4]!.maxX > edge, "scrolled for the width it had")
         ws.revealFocused()
@@ -155,8 +155,8 @@ struct ScrollingGeometryTests {
 
     @Test func `A minimum wider than the maximum wins`() {
         var ws = strip(2)
-        ws.minimumSizes[1] = CGSize(width: 700, height: 0)
-        ws.maximumSizes[1] = CGSize(width: 300, height: 0)
+        ws.limit(1, minimum: 700)
+        ws.limit(1, maximum: 300)
         #expect(ws.layout().frames[1]!.width == 700)
     }
 
@@ -176,7 +176,7 @@ struct ScrollingCommandTests {
         #expect(ws.resize(by: 100) == true)
         #expect(ws.move(.right) == true)
         #expect(ws.windows == [2, 1, 3])
-        #expect(ws.tiledLayout().frames[1]!.width == 600)
+        #expect(ws.stripLayout().frames[1]!.width == 600)
         var single = strip(1)
         #expect(single.move(.right) == false)
     }
@@ -184,7 +184,7 @@ struct ScrollingCommandTests {
     @Test func `A lone column resizes too`() {
         var ws = strip(1)
         #expect(ws.resize(by: 105) == true)
-        #expect(ws.tiledLayout().frames[1]!.width == 630)
+        #expect(ws.stripLayout().frames[1]!.width == 630)
         #expect(ws.resize(by: 1000) == true)
         #expect(ws.resize(by: 100) == false, "no wider than the screen")
     }
@@ -210,7 +210,7 @@ struct ScrollingCommandTests {
 }
 
 struct ColumnWidthTests {
-    private func width(_ ws: Workspace, _ id: WindowID) -> CGFloat { ws.tiledLayout().frames[id]!.width }
+    private func width(_ ws: Workspace, _ id: WindowID) -> CGFloat { ws.stripLayout().frames[id]!.width }
 
     @Test func `Presets step to the next wider one and wrap`() {
         var ws = strip(3)

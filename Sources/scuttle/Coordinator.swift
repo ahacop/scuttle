@@ -655,23 +655,21 @@ final class Coordinator {
     /// The windows scuttle is gliding to their tiles right now.
     var animatingWindows: [WindowID] { animator.animating }
 
-    /// Gives the workspace the sizes its windows go no smaller and no larger than: what each window's app has told
-    /// the window server, which is known before the window is ever resized, so its column is the right width the
-    /// first time. Most apps say. One that only refuses when asked is found out by the applier, from two sizes it
-    /// would not go below, and the larger of the two minimums counts.
+    /// Gives the workspace the widths its windows go no narrower and no wider than: what each window's app has
+    /// told the window server, which is known before the window is ever resized, so its column is the right width
+    /// the first time. Most apps say. One that only refuses when asked is found out by the applier, from two sizes
+    /// it would not go below, and the larger of the two minimums counts. Heights don't matter: every column is as
+    /// tall as the strip.
     private func setSizeLimits(_ workspace: inout Workspace) {
         let declared = Self.declaredSizeLimits(of: workspace.windows), learned = applier.minimumSizes
-        var minimums: [WindowID: CGSize] = [:], maximums: [WindowID: CGSize] = [:]
+        var minimums: [WindowID: CGFloat] = [:], maximums: [WindowID: CGFloat] = [:]
         for id in workspace.windows {
-            let said = declared[id], found = learned[id]
-            let minimum = CGSize(width: max(said?.minimum.width ?? 0, found?.width ?? 0),
-                                 height: max(said?.minimum.height ?? 0, found?.height ?? 0))
-            if minimum.width > 0 || minimum.height > 0 { minimums[id] = minimum }
-            if let maximum = said?.maximum, maximum.width > 0 { maximums[id] = maximum }
+            let said = declared[id]
+            let minimum = max(said?.minimum.width ?? 0, learned[id]?.width ?? 0)
+            if minimum > 0 { minimums[id] = minimum }
+            if let maximum = said?.maximum.width, maximum > 0 { maximums[id] = maximum }
         }
-        guard workspace.minimumSizes != minimums || workspace.maximumSizes != maximums else { return }
-        workspace.minimumSizes = minimums
-        workspace.maximumSizes = maximums
+        guard workspace.setWidthLimits(minimum: minimums, maximum: maximums) else { return }
         // The strip was scrolled to the focused column at the width it had before: a window just opened in the
         // last column, wider than a column is, would have its right edge off the display.
         workspace.revealFocused()

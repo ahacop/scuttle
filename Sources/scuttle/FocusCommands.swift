@@ -61,9 +61,11 @@ extension Dispatcher {
         return focus(display, window: AppState.shared.coordinator?.workspace(on: display)?.focused)
     }
 
-    /// Enters a display from `direction`: the window at the edge facing where focus came from.
+    /// Enters a display from `direction`: the window at the edge facing where focus came from, or from above or
+    /// below, the focused one.
     private static func enter(_ display: Display, from direction: Direction) -> Reply {
-        focus(display, window: AppState.shared.coordinator?.workspace(on: display)?.edgeWindow(direction.opposite))
+        let workspace = AppState.shared.coordinator?.workspace(on: display)
+        return focus(display, window: workspace?.edgeWindow(direction.opposite) ?? workspace?.focused ?? workspace?.windows.first)
     }
 
     /// Focuses `window`, or, with none, makes `display` the focused one until a window takes focus, and takes the
