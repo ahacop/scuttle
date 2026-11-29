@@ -10,12 +10,12 @@ struct OverviewLayoutTests {
     private func layout() -> OverviewLayout {
         OverviewLayout(rows: [
             .init(number: WorkspaceNumber(1), space: 11, windows: [
-                (1, CGRect(x: 0, y: 30, width: 1920, height: 1570)),
-                (2, CGRect(x: 1920, y: 30, width: 1920, height: 1570)),
-                (3, CGRect(x: 3840, y: 30, width: 1920, height: 1570)),
+                (WindowID(1), CGRect(x: 0, y: 30, width: 1920, height: 1570)),
+                (WindowID(2), CGRect(x: 1920, y: 30, width: 1920, height: 1570)),
+                (WindowID(3), CGRect(x: 3840, y: 30, width: 1920, height: 1570)),
             ]),
             .init(number: WorkspaceNumber(2), space: 12, windows: []),
-            .init(number: WorkspaceNumber(3), space: 13, windows: [(4, CGRect(x: 960, y: 30, width: 1920, height: 1570))]),
+            .init(number: WorkspaceNumber(3), space: 13, windows: [(WindowID(4), CGRect(x: 960, y: 30, width: 1920, height: 1570))]),
         ], size: display)
     }
 
@@ -73,7 +73,7 @@ struct OverviewLayoutTests {
         // Window 5 on the right half of the workspace below workspace 1. Workspace 1 shifted to show window 3: it sits where window 2
         // did, and is the one above window 5.
         let shifted = OverviewLayout(rows: [layout.rows[0], OverviewLayout.Row(
-            number: WorkspaceNumber(2), space: 12, windows: [(5, CGRect(x: 1920, y: 30, width: 1920, height: 1570))])],
+            number: WorkspaceNumber(2), space: 12, windows: [(WindowID(5), CGRect(x: 1920, y: 30, width: 1920, height: 1570))])],
             size: display)
         var shifts: [CGFloat] = [shifted.shift(toReveal: 3, row: 0, from: 0), 0]
         #expect(shifted.move(.window(5), .up, shifts: shifts) == .window(3))

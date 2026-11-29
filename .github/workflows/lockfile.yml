@@ -1,0 +1,21 @@
+name: Verify actions.lock
+
+# Fails when .github/workflows/actions.lock no longer matches the workflows' `uses:`, or a locked commit no
+# longer verifies upstream. Run `gh actions-lock` after changing any `uses:` (gh extension install
+# github/gh-actions-lock).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1

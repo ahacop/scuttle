@@ -18,15 +18,14 @@ concurrency:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Apple silicon, and Intel on macOS 26, where Intel Macs stop: the pre-27 paths every Intel user runs,
-        # which no maintainer machine builds. GitHub retires its Intel images in fall 2027.
-        runner: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    # The Xcode the releases are built with, so CI compiles with the same Swift.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Versions
         run: |
           sw_vers
