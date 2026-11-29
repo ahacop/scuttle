@@ -58,7 +58,7 @@ private final class SwipeHarness {
         let state = self.state
         focus = SwipeFocus(events: events, context: .init(
             canSuppress: { canSuppress },
-            begin: { _, _ in state.snapshot },
+            begin: { _ in state.snapshot },
             snapshot: { _ in state.snapshot },
             focus: { _, _ in
                 state.claims += 1

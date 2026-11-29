@@ -2,13 +2,7 @@ import CoreGraphics
 import Testing
 @testable import ScuttleLayout
 
-struct TilesTests {
-
-    // Seed 7 of the VM fuzz: Finder (3) next to a TextEdit window (4) whose minimum is not known yet, in a
-    // column the root squeezed to Finder's minimum. Window 4 got a tile 0 pt wide, hanging off the display.
-
-    // Outer gaps of 10 leave (10, 10, 990, 590); inner gaps of 10 sit between siblings.
-
+struct LayoutTests {
     @Test func `Layout is deterministic`() {
         let a = workspace(5, gaps: Gaps(all: 8)), b = workspace(5, gaps: Gaps(all: 8))
         #expect(a == b)
@@ -22,10 +16,6 @@ struct TilesTests {
         #expect(ws.layout().order.first == 2)
         #expect(Set(ws.layout().order) == [1, 2, 3, 4, 5])
     }
-}
-
-struct AccordionTests {
-
 }
 
 struct FullscreenTests {

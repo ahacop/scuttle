@@ -298,10 +298,6 @@ struct ConfigTests {
         }
     }
 
-    @Test func accordion() throws {
-        assertError("[accordion]\npadding = 12\n", path: "accordion", line: 1, contains: "unknown key")
-    }
-
     @Test func scrolling() throws {
         #expect(Config().scrolling.columnWidth == 0.5)
         let thirds: [Double] = [0.33333, 0.5, 0.66667]
@@ -313,7 +309,6 @@ struct ConfigTests {
         assertError("[scrolling]\npreset-column-widths = []\n", path: "scrolling.preset-column-widths", line: 2, contains: "at least one")
         assertError("[scrolling]\npreset-column-widths = [0.5, 2]\n", path: "scrolling.preset-column-widths", line: 2, contains: "0.1 to 1")
         assertError("[scrolling]\npreset-column-widths = ['half']\n", path: "scrolling.preset-column-widths", line: 2, contains: "list of numbers")
-        assertError("[master]\nsize = 0.6\n", path: "master", line: 1, contains: "unknown key")
     }
 
     @Test func `Syntax error has line`() {
@@ -490,13 +485,13 @@ struct ConfigTests {
         workspace-changing = 'exec-and-forget sketchybar --trigger workspace_changing'
         workspace-changed = ['exec-and-forget sketchybar --trigger workspace_change']
         focus-changed = []
-        display-changed = 'layout accordion'
+        display-changed = 'balance-sizes'
         """).hooks
         #expect(hooks.startup == ["exec-and-forget brew services restart sketchybar"])
         #expect(hooks.workspaceChanging == ["exec-and-forget sketchybar --trigger workspace_changing"])
         #expect(hooks.workspaceChanged == ["exec-and-forget sketchybar --trigger workspace_change"])
         #expect(hooks.focusChanged == [])
-        #expect(hooks.displayChanged == ["layout accordion"])
+        #expect(hooks.displayChanged == ["balance-sizes"])
         assertError("[hooks]\nfocus-changed = [1]\n", path: "hooks.focus-changed", line: 2, contains: "command string")
         assertError("[hooks]\nstartup = ['']\n", path: "hooks.startup", line: 2, contains: "can't be empty")
         assertError("[hooks]\non-startup = 'x'\n", path: "hooks.on-startup", line: 2, contains: "unknown key")
@@ -516,7 +511,7 @@ struct ConfigTests {
         #expect(ffm.enabled)
         #expect(ffm.delayMs == 0)
         assertError("[focus-follows-mouse]\ndelay-ms = -1\n", path: "focus-follows-mouse.delay-ms", line: 2, contains: "0 or more")
-        assertError("[focus-follows-mouse]\naccordion = true\n", path: "focus-follows-mouse.accordion", line: 2, contains: "unknown key")
+        assertError("[focus-follows-mouse]\nfollow = true\n", path: "focus-follows-mouse.follow", line: 2, contains: "unknown key")
     }
 
     @Test func `Trackpad swipe`() throws {
@@ -524,17 +519,15 @@ struct ConfigTests {
         #expect(defaults == Swipe())
         #expect(!defaults.enabled)
         #expect(defaults.spaceSwitch == .instant)
-        #expect(!defaults.vertical)
         let swipe = try Config.parse("""
         [swipe]
         enabled = true
         space-switch = 'native'
-        vertical = true
         """).swipe
         #expect(swipe.enabled)
         #expect(swipe.spaceSwitch == .native)
-        #expect(swipe.vertical)
         assertError("[swipe]\nspace-switch = 'slide'\n", path: "swipe.space-switch", line: 2, contains: "'instant', 'native'")
+        assertError("[swipe]\nvertical = true\n", path: "swipe.vertical", line: 2, contains: "unknown key")
         assertError("[swipe]\nfingers = 3\n", path: "swipe.fingers", line: 2, contains: "unknown key")
     }
 

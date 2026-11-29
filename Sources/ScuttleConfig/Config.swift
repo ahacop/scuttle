@@ -362,15 +362,12 @@ public struct Swipe: Equatable {
     public var enabled = false
     /// How a swipe past the last window switches Space.
     public var spaceSwitch = SpaceSwitch.instant
-    /// Whether the swipe up and down, Mission Control's and App Exposé's, focuses the windows below and above first.
-    public var vertical = false
 
     public init() {}
 
     init(_ t: Table) throws {
         enabled = try t.bool("enabled") ?? enabled
         spaceSwitch = try t.choice("space-switch") ?? spaceSwitch
-        vertical = try t.bool("vertical") ?? vertical
         try t.done()
     }
 }

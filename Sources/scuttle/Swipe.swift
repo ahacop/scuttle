@@ -7,7 +7,7 @@ import ScuttlePrivate
 final class SwipeFocus {
     struct Context {
         var canSuppress: () -> Bool
-        var begin: (CGPoint, Bool) -> SwipeSession.Snapshot?
+        var begin: (CGPoint) -> SwipeSession.Snapshot?
         var snapshot: (SwipeSession.Token) -> SwipeSession.Snapshot?
         var focus: (SwipeSession.Token, Direction) -> (() -> Void)?
         var switchToNeighbor: (SwipeSession.Token, Int) -> Void
@@ -22,7 +22,6 @@ final class SwipeFocus {
     private var listening = false
     private var tracker = SwipeTracker()
     private var session = SwipeSession()
-    private var vertical = false
     private var recoveryGeneration: UInt64 = 0
 
     init(events: SwipeEvents = DockSwipeEvents(), context: Context = .live,
@@ -113,19 +112,20 @@ final class SwipeFocus {
         return context.snapshot(token)
     }
 
+    /// Starts a sideways swipe. Swipes up and down are always macOS's: a column holds one window, so there is
+    /// nothing above or below to focus.
     private func begin(at point: CGPoint, vertical: Bool) -> SpaceSwitch? {
         session.cancel()
-        self.vertical = vertical
-        guard config.enabled, enabled, !vertical || config.vertical,
-              let snapshot = context.begin(point, vertical), snapshot.enabled,
+        guard !vertical, config.enabled, enabled,
+              let snapshot = context.begin(point), snapshot.enabled,
               !snapshot.missionControl, !snapshot.switching else { return nil }
         session.begin(display: snapshot.display, space: snapshot.space)
-        return vertical || !context.canSuppress() ? .native : config.spaceSwitch
+        return context.canSuppress() ? config.spaceSwitch : .native
     }
 
     private func claim(_ way: Int) -> Bool {
         guard session.validate(snapshot()), let token = session.token,
-              let action = context.focus(token, swipeDirection(way, vertical: vertical)) else { return false }
+              let action = context.focus(token, swipeDirection(way)) else { return false }
         deferAction(token, action)
         return true
     }
@@ -138,20 +138,20 @@ final class SwipeFocus {
     }
 }
 
-private func swipeDirection(_ way: Int, vertical: Bool) -> Direction {
-    vertical ? (way > 0 ? .down : .up) : (way > 0 ? .right : .left)
+private func swipeDirection(_ way: Int) -> Direction {
+    way > 0 ? .right : .left
 }
 
 extension SwipeFocus.Context {
     static let live = Self(
         canSuppress: { scuttle_can_suppress_dock_swipe() },
-        begin: { point, vertical in
+        begin: { point in
             guard AppState.shared.enabled, !MissionControl.shared.active,
                   let display = AppState.shared.displays.displays.first(where: { $0.frame.contains(point) }),
                   SpaceSwitcher.shared.target(on: display.uuid) == nil,
                   scuttle_current_space_id(display.uuid as CFString) == display.currentSpaceID,
                   let workspace = AppState.shared.coordinator?.workspace(on: display),
-                  [-1, 1].contains(where: { workspace.swipeTarget(swipeDirection($0, vertical: vertical)) != nil }) else { return nil }
+                  [-1, 1].contains(where: { workspace.swipeTarget(swipeDirection($0)) != nil }) else { return nil }
             return .init(display: display.uuid, space: display.currentSpaceID)
         },
         snapshot: { token in

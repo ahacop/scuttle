@@ -311,7 +311,6 @@ after a macOS update. It is off by default.
 |---|---|---|
 | `enabled` | `false` | Use swipes left and right to move focus between columns. |
 | `space-switch` | `'instant'` | `'instant'`: the swipe is kept from macOS. At the last column, a swipe switches Space when your fingers are lifted. `'native'`: every swipe is also passed to macOS, so a full, quick swipe can move focus and switch Space at once. On macOS 27 and later, `'instant'` is treated as `'native'`. |
-| `vertical` | `false` | Also handle swipes up and down. Columns are full height, so there is no window above or below to focus, and these swipes are passed to macOS. |
 
 </div>
 
@@ -583,7 +582,6 @@ delay-ms = 100                  # how long the pointer has to stay on a window b
 [swipe]
 enabled = false                 # true: the Spaces swipe moves focus between columns first
 space-switch = 'instant'        # instant (Space switch only past the last column) | native (macOS also gets the swipe); native on macOS 27+
-vertical = false                # up and down too; these are always passed to macOS
 
 [animations]
 enabled = true                  # window moves are animated; off while Reduce Motion is on

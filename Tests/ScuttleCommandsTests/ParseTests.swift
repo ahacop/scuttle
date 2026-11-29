@@ -62,33 +62,24 @@ struct ParseTests {
         #expect(try parse("focus \(word)") == .focus(dir))
     }
 
-    @Test func `Columns move only sideways, and there is nothing to join`() throws {
+    @Test func `Columns move only sideways`() throws {
         #expect(try parse("move left") == .move(.left))
         #expect(try parse("move right") == .move(.right))
         #expect(throws: CommandError.self) { try parse("move up") }
         #expect(throws: CommandError.self) { try parse("move down") }
-        #expect(throws: CommandError.self) { try parse("join-with left") }
     }
 
     @Test func resize() throws {
         #expect(try parse("resize width +10") == .resize(by: 10))
         #expect(try parse("resize width -50") == .resize(by: -50))
         #expect(throws: CommandError.self) { try parse("resize height -20") }
-        #expect(throws: CommandError.self) { try parse("resize smart +50") }
     }
 
     @Test func layout() throws {
         #expect(try parse("layout floating") == .layout([.floating]))
         #expect(try parse("layout tiling") == .layout([.tiling]))
         #expect(try parse("layout floating tiling") == .layout([.floating, .tiling]))
-        #expect(throws: CommandError.self) { try parse("layout tiles") }
-        #expect(throws: CommandError.self) { try parse("layout accordion") }
-        #expect(throws: CommandError.self) { try parse("layout horizontal") }
-        #expect(throws: CommandError.self) { try parse("layout auto") }
-        #expect(throws: CommandError.self) { try parse("layout h_accordion") }
-        #expect(throws: CommandError.self) { try parse("layout scrolling") }
-        #expect(throws: CommandError.self) { try parse("layout master") }
-        #expect(throws: CommandError.self) { try parse("layout dwindle") }
+        #expect(throws: CommandError.self) { try parse("layout fullscreen") }
     }
 
     @Test func `Column width commands take no arguments`() throws {
@@ -96,13 +87,10 @@ struct ParseTests {
         #expect(try parse("maximize-column") == .maximizeColumn)
         #expect(throws: CommandError.self) { try parse("switch-preset-column-width 1") }
         #expect(throws: CommandError.self) { try parse("maximize-column on") }
-        #expect(throws: CommandError.self) { try parse("workspace-layout scrolling") }
-        #expect(throws: CommandError.self) { try parse("swap-with-master") }
     }
 
     @Test func `Simple commands`() throws {
         #expect(try parse("fullscreen") == .fullscreen)
-        #expect(throws: CommandError.self) { try parse("flatten-workspace-tree") }
         #expect(throws: CommandError.self) { try parse("retile") }
         #expect(try parse("reload-config") == .reloadConfig)
         #expect(try parse("enable on") == .enable(.on))

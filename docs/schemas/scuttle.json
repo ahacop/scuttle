@@ -180,18 +180,13 @@
     "swipe": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Opt-in trackpad swipe focus between tiled windows. Native swipes can also switch Space or open Mission Control/App Exposé before the last window.",
+      "description": "Opt-in trackpad swipe focus between tiled windows. Native swipes can also switch Space before the last window.",
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "space-switch": {
           "enum": ["instant", "native"],
           "default": "instant",
           "description": "Instant switches Space past the last window once the fingers lift. Native passes the whole swipe to macOS, so a full, quick swipe can both focus and switch Space. On macOS 27+, instant falls back to native."
-        },
-        "vertical": {
-          "type": "boolean",
-          "default": false,
-          "description": "Swipes up and down focus windows below and above. Always passes the whole swipe to macOS, which can also open Mission Control or App Exposé before the last window, regardless of space-switch."
         }
       }
     },

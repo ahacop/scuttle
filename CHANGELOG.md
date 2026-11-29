@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The config is read strictly, and the forms older versions accepted are errors now instead of warnings. `[gaps] inner` must be a number, not `{ horizontal, vertical }`. Gaps and `[borders] width` must be 0 or more, and the width must be a finite number. `[workspace-to-display]` keys are plain numbers: `1`, not `01` or `+1`. With no warnings left, the menu bar no longer has a "Config warning" item. `scuttle doctor` still warns about missing bindings and `[workspace.N]` tables past the last workspace.
+- `[swipe] vertical` is gone. A column holds one window, so a swipe up or down never had a window to focus and was always passed to macOS; it still is.
+- A window's border goes as soon as the window starts to minimize, instead of staying on screen until the Dock's animation ended. A window coming back from the Dock gets its border when it arrives, not before.
 
 ## 0.10
 

@@ -73,7 +73,6 @@ extension Config {
     [swipe]
     enabled = false                 # true: the Spaces swipe moves focus between columns first
     space-switch = 'instant'        # instant (Space switch only past the last column) | native (macOS also gets the swipe); native on macOS 27+
-    vertical = false                # up and down too; these are always passed to macOS
 
     [animations]
     enabled = true                  # window moves are animated; off while Reduce Motion is on

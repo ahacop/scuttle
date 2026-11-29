@@ -312,7 +312,7 @@ class Fuzzer:
         minimums = {int(k) for k in s["minimum-sizes"]}
         for t in s["layouts"]:
             for id in t["windows"]:
-                if id in owner: v[("c-two-trees", id)] = f"window {id} is in the strips of Spaces {owner[id]} and {t['space']}"
+                if id in owner: v[("c-two-strips", id)] = f"window {id} is in the strips of Spaces {owner[id]} and {t['space']}"
                 owner[id], w, expected = t["space"], windows.get(id), t["expected"][str(id)]
                 if not w or not w["live-frame"]:
                     v[("c-gone", id)] = f"window {id} is in the strip of Space {t['space']} but does not exist"
@@ -356,7 +356,7 @@ class Fuzzer:
         v, sa, sb = {}, summary(a), summary(b)
         if sa["current"] != sb["current"]:
             v[("shift-space", 0)] = f"the current Space changed while idle: {sa['current']} -> {sb['current']}"
-        if sa["trees"] != sb["trees"]:
+        if sa["strips"] != sb["strips"]:
             v[("shift-tree", 0)] = "a strip changed while idle"
         for id in sa["frames"].keys() & sb["frames"].keys():
             if close(sa["frames"][id], sa["expected"][id]) and not close(sa["frames"][id], sb["frames"][id]):
@@ -488,7 +488,7 @@ def summary(s):
     live = {w["id"]: w["live-frame"] for w in s["windows"]}
     shown = [t for t in s["layouts"] if t["space"] in current]
     return {"current": [d["current-space"] for d in s["displays"]], "focused": s["focused"],
-            "trees": {t["space"]: (t["windows"], t["fullscreen"]) for t in s["layouts"] if t["windows"]},
+            "strips": {t["space"]: (t["windows"], t["fullscreen"]) for t in s["layouts"] if t["windows"]},
             "frames": {i: live[i] for t in shown for i in t["windows"] if live.get(i)},
             "expected": {i: t["expected"][str(i)] for t in shown for i in t["windows"]}}
 
@@ -496,9 +496,9 @@ def summary(s):
 def diff(a, b):
     sa, sb = summary(a), summary(b)
     lines = [f"{k}: {sa[k]} -> {sb[k]}" for k in ("current", "focused") if sa[k] != sb[k]]
-    for space in sorted(sa["trees"].keys() | sb["trees"].keys()):
-        if sa["trees"].get(space) != sb["trees"].get(space):
-            lines.append(f"strip {space}: {sa['trees'].get(space)} -> {sb['trees'].get(space)}")
+    for space in sorted(sa["strips"].keys() | sb["strips"].keys()):
+        if sa["strips"].get(space) != sb["strips"].get(space):
+            lines.append(f"strip {space}: {sa['strips'].get(space)} -> {sb['strips'].get(space)}")
     for id in sorted(sa["frames"].keys() | sb["frames"].keys()):
         fa, fb = sa["frames"].get(id), sb["frames"].get(id)
         if fa is None or fb is None or not close(fa, fb): lines.append(f"frame {id}: {fa} -> {fb}")
