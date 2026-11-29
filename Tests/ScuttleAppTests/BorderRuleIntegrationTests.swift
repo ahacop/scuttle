@@ -42,7 +42,7 @@ struct BorderRuleIntegrationTests {
         owner.tracked[document.id] = TrackedWindow(floating ? .untiled : .floating)
         owner.enqueueWindowRule = { _, _ in Issue.record("Decoration must not enqueue a placement command") }
         // flush would consume this pending work, even without displays. Border-only reload must not flush it.
-        owner.layouts.dirty.insert(78)
+        owner.layouts.mark(78)
         let changed = try Config.parse("[borders]\nenabled = false\n\(borderConfig)\n\(placementRules)")
         #expect(!owner.update(config: changed)) // AppState must also skip WorkspaceNumbers.arrange/reconcile.
         #expect(Set(reads) == [auxiliary.id, document.id])
@@ -67,7 +67,7 @@ struct BorderRuleIntegrationTests {
         config.borders.enabled = false
         let facts = WindowFactsCache(read: { _ in Issue.record("No decoration selectors need AX"); return nil })
         let owner = coordinator(config: config, facts: facts)
-        owner.layouts.dirty.insert(78)
+        owner.layouts.mark(78)
         #expect(owner.update(config: config)) // AppState must retry WorkspaceNumbers.arrange.
         #expect(owner.layouts.dirty.isEmpty) // The normal layout flush consumed pending work.
     }

@@ -35,6 +35,7 @@ final class Coordinator {
     var tracked: [WindowID: TrackedWindow] = [:]
     var enqueueWindowRule: (Command, WindowID) -> Void = enqueueRule
     let windowFacts: WindowFactsCache
+    /// The workspaces to write, and whether each glides or snaps. Every change marks the workspaces it touched.
     var layouts = PendingLayouts()
     /// Counts overlapping full writes so an older completion cannot expose a newer pass's events.
     private var applying: [SpaceID: Int] = [:]
@@ -59,12 +60,6 @@ final class Coordinator {
     /// The check that focuses another window after the focused one closed or was minimized. See `scheduleRefocus`.
     private var refocusCheck: DispatchWorkItem?
     private var refocus: FocusRepair?
-    /// Workspaces to place without gliding the next time they are applied: after displays come or go, apps have
-    /// moved the windows of Spaces that were not on screen to frames of their own, and a glide from there
-    /// would only show the mess.
-    private var snap: Set<SpaceID> = []
-    /// While set, `flush` leaves the workspaces for later. See `spacesShown`.
-    private var holding = false
 
     init(displays: DisplayModel, config: Config, applier: FrameApplier = FrameApplier(),
          windowFacts: WindowFactsCache = WindowFactsCache(), model: WindowModel = WindowModel()) {
@@ -91,7 +86,9 @@ final class Coordinator {
             borders?.spacesChanged(displays.displays)
             let before = known
             known = displays.displays
-            if Set(known.map(\.uuid)) != Set(before.map(\.uuid)) { snap.formUnion(workspaces.keys) }
+            // After displays come or go, apps have moved the windows of Spaces that were not on screen to frames of
+            // their own, and a glide from there would only show the mess.
+            if Set(known.map(\.uuid)) != Set(before.map(\.uuid)) { layouts.snapNext(workspaces.keys) }
             // Switching Space is not worth re-reading every window and re-applying every workspace.
             if Self.onlySwitchedSpaces(from: before, to: known) { spacesShown(before: before) } else { reconcile() }
             sweepNativeFullscreen()
@@ -132,7 +129,7 @@ final class Coordinator {
         // A workspace switched to/from floating must release/acquire its existing windows too.
         for window in model.windows.values { track(window) }
         fitToDisplays()
-        layouts.dirty.formUnion(workspaces.keys)
+        layouts.markAll(workspaces.keys)
         flush()
         return true
     }
@@ -196,7 +193,7 @@ final class Coordinator {
             layouts.pause(Set(workspaces.keys))
         } else {
             syncFocus()
-            snap.formUnion(layouts.resume())
+            layouts.resume()
         }
     }
 
@@ -212,8 +209,7 @@ final class Coordinator {
         guard eligible, isVisible(key), let tile = workspaces[key]?.layout().frames[id] else { return }
         let resting = animator.isResting(id, at: windowInfo(id).frame, for: tile)
         if tracked[id]?.frameRecovery.shouldReapply(tile: tile, resting: resting, eligible: eligible) == true {
-            layouts.dirty.insert(key)
-            snap.insert(key)
+            layouts.mark(key, .snap)
         }
     }
 
@@ -227,7 +223,7 @@ final class Coordinator {
         fitToDisplays()
         workspaces = workspaces.filter { displays.display(containingSpace: $0.key) != nil || !$0.value.windows.isEmpty }
         syncFocus()
-        layouts.dirty.formUnion(workspaces.keys)
+        layouts.markAll(workspaces.keys)
         flush()
     }
 
@@ -249,8 +245,7 @@ final class Coordinator {
         let shown = displays.displays.map(\.currentSpaceID).filter { !wasShown.contains($0) }
         // Each re-read publishes, and its event would flush: the workspaces wait until all are caught up, so each is
         // written once, and without gliding.
-        let wasHolding = holding
-        holding = true
+        layouts.hold()
         for key in shown {
             let here = spaceWindows(key, includingMinimized: false)
             // A minimized/hidden window can still have the right model Space but no tile. Re-read it on arrival.
@@ -258,7 +253,7 @@ final class Coordinator {
                 + (workspaces[key]?.windows ?? []).filter { !here.contains($0) }
             model.reconcile(stale)
         }
-        holding = wasHolding
+        layouts.release()
         // The visible area moves with the Dock and the menu bar, which arrives as a display change that is no Space
         // switch, as well as with the Space shown.
         fitToDisplays()
@@ -268,10 +263,7 @@ final class Coordinator {
             let resting = workspace.layout().frames.allSatisfy { id, tile in
                 animator.isResting(id, at: windowInfo(id).frame, for: tile)
             }
-            if layouts.dirty.contains(key) || !resting {
-                layouts.dirty.insert(key)
-                snap.insert(key)
-            }
+            if layouts.isDirty(key) || !resting { layouts.mark(key, .snap) }
         }
         syncFocus()
         flush()
@@ -280,7 +272,7 @@ final class Coordinator {
     /// Forgets every minimum size learned and re-applies every workspace, so windows are asked for their tiles again.
     func clearMinimumSizes() {
         applier.forgetMinimums()
-        layouts.dirty.formUnion(workspaces.keys)
+        layouts.markAll(workspaces.keys)
         flush()
     }
 
@@ -562,18 +554,20 @@ final class Coordinator {
         let before = workspace.layout()
         let result = change(&workspace)
         workspaces[key] = workspace
-        if workspace.layout() != before { layouts.dirty.insert(key) }
+        if workspace.layout() != before { layouts.mark(key) }
         return result
     }
 
     // MARK: Applying
 
     func flush() {
-        guard !holding else { return }
         // A workspace on a hidden Space waits for it to be shown; `spacesShown` writes it then.
-        let keys = layouts.take(visible: Set(displays.displays.map(\.currentSpaceID)), existing: Set(workspaces.keys))
-        guard enabled else { return }
-        for key in keys { apply(key) }
+        let ready = layouts.take(visible: Set(displays.displays.map(\.currentSpaceID)), existing: Set(workspaces.keys))
+        guard enabled else {
+            // Nothing is written while off, but a snap asked for still holds when tiling comes back.
+            return layouts.snapNext(ready.filter { $0.value == .snap }.keys)
+        }
+        for (key, motion) in ready { apply(key, motion) }
     }
 
     /// Whether the Space is a display's current one.
@@ -587,7 +581,7 @@ final class Coordinator {
     /// Nothing is activated: the workspace follows macOS's focus (`syncFocus`) and commands that choose a window
     /// focus it themselves, so a pass, which may have started before the latest focus change, must not.
     /// Minimum sizes found in a pass are laid out around all at once, when that moves anything.
-    private func apply(_ key: SpaceID) {
+    private func apply(_ key: SpaceID, _ motion: PendingLayouts.Motion) {
         guard var workspace = workspaces[key] else { return }
         setSizeLimits(&workspace)
         workspaces[key] = workspace
@@ -616,9 +610,7 @@ final class Coordinator {
                 }
             }
         }
-        // Taken whether this pass glides or not, so a snap never outlives the pass it was meant for.
-        let snapped = snap.remove(key) != nil
-        guard animates, !snapped else { return write() }
+        guard animates, motion == .glide else { return write() }
         // Stacking first, so a window coming to the front slides in on top.
         applier.raiseIntoOrder(layout, pids: pids, front: front)
         let starts = Dictionary(uniqueKeysWithValues: layout.order.compactMap { id in model.windows[id].map { (id, $0.frame) } })

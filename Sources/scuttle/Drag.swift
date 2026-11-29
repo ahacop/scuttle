@@ -53,7 +53,7 @@ extension Coordinator {
         } else if let target = dropTarget(of: id, in: layout) {
             edit(key) { $0.swap(id, target) }
         }
-        layouts.dirty.insert(key)
+        layouts.mark(key)
         flush()
     }
 
