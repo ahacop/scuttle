@@ -38,8 +38,8 @@ struct BorderRuleIntegrationTests {
         var previous = try Config.parse(placementRules)
         previous.borders.enabled = false // No live border windows in this synthetic test.
         let owner = coordinator(config: previous, facts: facts, windows: [auxiliary, document])
-        owner.placements[auxiliary.id] = Placement(floating: floating, space: nil)
-        owner.placements[document.id] = Placement(floating: !floating, space: nil)
+        owner.tracked[auxiliary.id] = TrackedWindow(floating ? .floating : .untiled)
+        owner.tracked[document.id] = TrackedWindow(floating ? .untiled : .floating)
         owner.enqueueWindowRule = { _, _ in Issue.record("Decoration must not enqueue a placement command") }
         // flush would consume this pending work, even without displays. Border-only reload must not flush it.
         owner.layouts.dirty.insert(78)
@@ -47,9 +47,9 @@ struct BorderRuleIntegrationTests {
         #expect(!owner.update(config: changed)) // AppState must also skip WorkspaceNumbers.arrange/reconcile.
         #expect(Set(reads) == [auxiliary.id, document.id])
         #expect(owner.layouts.dirty == [78])
-        #expect(owner.placements[auxiliary.id]?.floating == floating)
-        #expect(owner.placements[document.id]?.floating == !floating)
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked[auxiliary.id]?.stage.isFloating == floating)
+        #expect(owner.tracked[document.id]?.stage.isFloating == !floating)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
         #expect(owner.workspaces.isEmpty)
         var enabledBorders = changed.borders
         enabledBorders.enabled = true
@@ -91,7 +91,7 @@ struct BorderRuleIntegrationTests {
             WindowFacts(title: "Untitled", kind: .normal, identifier: "Settings")]
         let facts = WindowFactsCache(read: { _ in snapshots.removeFirst() }, schedule: { _, work in pending.append(work) })
         let owner = coordinator(config: try Config.parse(borderConfig), facts: facts)
-        owner.placements[auxiliary.id] = Placement(floating: true, space: nil)
+        owner.tracked[auxiliary.id] = TrackedWindow(.floating)
         owner.enqueueWindowRule = { _, _ in Issue.record("Fact settling must not replay commands") }
         facts.refresh(auxiliary)
         #expect(facts.decorates(auxiliary, config: owner.config.borders))
@@ -101,7 +101,7 @@ struct BorderRuleIntegrationTests {
         pending.removeFirst()()
         #expect(pending.isEmpty)
         #expect(!facts.decorates(auxiliary, config: owner.config.borders))
-        #expect(owner.placements[auxiliary.id]?.floating == true)
+        #expect(owner.tracked[auxiliary.id]?.stage.isFloating == true)
         #expect(owner.layouts.dirty.isEmpty)
     }
 

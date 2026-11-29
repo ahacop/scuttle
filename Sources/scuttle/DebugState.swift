@@ -36,10 +36,11 @@ extension Coordinator {
                     "expected": Dictionary(uniqueKeysWithValues: layout.frames.map { ("\($0.key)", debugFrame($0.value)) }),
                 ] as [String: Any]
             },
-            "placements": placements.map { id, placement in
-                ["id": id, "floating": placement.floating,
-                 "display": placement.space.flatMap { displays.display(containingSpace: $0)?.uuid } ?? "",
-                 "space": placement.space ?? 0] as [String: Any]
+            "placements": tracked.compactMap { id, window -> [String: Any]? in
+                guard let floating = window.stage.isFloating else { return nil }
+                return ["id": id, "floating": floating,
+                        "display": window.stage.space.flatMap { displays.display(containingSpace: $0)?.uuid } ?? "",
+                        "space": window.stage.space ?? 0]
             },
             "animating": animatingWindows.sorted(),
             "dragging": dragging ?? 0,

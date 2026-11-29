@@ -12,7 +12,7 @@ extension Coordinator {
         guard !MissionControl.shared.active else { return }
         if dragging == id { return followDrag() }
         // Only tiled windows have a Space. Disabled, scuttle leaves drags alone.
-        guard enabled, dragging == nil, let key = placements[id]?.space, !isAnimating(id), mouseButtonDown,
+        guard enabled, dragging == nil, let key = tiledSpace(of: id), !isAnimating(id), mouseButtonDown,
               let tile = workspaces[key]?.layout().frames[id] else { return }
         drag = (id, tile)
         followDrag()
@@ -43,7 +43,7 @@ extension Coordinator {
     /// Resizes or swaps by how the window moved from `start`, its tile when the drag began. Either way, or when it
     /// went back where it started, it then goes to its tile, which may have changed during the drag.
     private func dropped(_ id: WindowID, from start: CGRect) {
-        guard let key = placements[id]?.space, let workspace = workspaces[key], let window = model.windows[id] else { return }
+        guard let key = tiledSpace(of: id), let workspace = workspaces[key], let window = model.windows[id] else { return }
         let layout = workspace.layout()
         guard let expected = layout.frames[id] else { return }
         if window.frame.isClose(to: start, within: 2) {
@@ -60,7 +60,7 @@ extension Coordinator {
     /// Notes where the pointer rests and outlines the dragged window's tile and where a drop would put it, while
     /// the drag is a move.
     private func followDrag() {
-        guard let (id, start) = drag, let key = placements[id]?.space, let workspace = workspaces[key],
+        guard let (id, start) = drag, let key = tiledSpace(of: id), let workspace = workspaces[key],
               let window = model.windows[id] else { return placeholders.hide() }
         let layout = workspace.layout()
         guard let home = layout.frames[id], !window.frame.isClose(to: start, within: 2),

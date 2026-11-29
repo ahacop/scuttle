@@ -130,18 +130,18 @@ struct SwipeCoordinatorTests {
         var workspace = Workspace(bounds: CGRect(x: 0, y: 0, width: 1000, height: 600))
         workspace.insert(1); workspace.insert(2); workspace.focus(1)
         coordinator.workspaces[10] = workspace
-        coordinator.placements[1] = Placement(floating: false, space: 10)
-        coordinator.placements[2] = Placement(floating: false, space: 10)
+        coordinator.tracked[1] = TrackedWindow(.tiled(10))
+        coordinator.tracked[2] = TrackedWindow(.tiled(10))
         return coordinator
     }
 
     @Test func queuedSwipeDoesNotFollowWindowToAnotherSpace() {
         let coordinator = coordinator()
         #expect(coordinator.swipeTarget(on: 10, from: 1, direction: .right) == 2)
-        coordinator.placements[1]?.space = 11
+        coordinator.tracked[1]?.stage = .tiled(11)
         #expect(coordinator.swipeTarget(on: 10, from: 1, direction: .right) == nil)
-        coordinator.placements[1]?.space = 10
-        coordinator.placements[2]?.space = 11
+        coordinator.tracked[1]?.stage = .tiled(10)
+        coordinator.tracked[2]?.stage = .tiled(11)
         #expect(coordinator.swipeTarget(on: 10, from: 1, direction: .right) == nil)
     }
 

@@ -7,7 +7,8 @@ import ScuttleLayout
 extension Coordinator {
     /// Settling windows are still floating on screen, unless a command has already requested tiling.
     func isFloating(_ id: WindowID) -> Bool? {
-        placements[id]?.floating ?? settlements[id].map { $0.floating ?? true }
+        guard let window = tracked[id] else { return nil }
+        return window.stage.isFloating ?? window.settlement.map { $0.floating ?? true }
     }
 
     /// The workspace of the display's current Space, if scuttle has one.
@@ -17,21 +18,21 @@ extension Coordinator {
 
     /// A queued swipe must still refer to the same focused tile in the same Space, not follow a moved window.
     func swipeTarget(on space: UInt64, from id: WindowID, direction: Direction) -> WindowID? {
-        guard enabled, placements[id]?.space == space, let workspace = workspaces[space],
+        guard enabled, tiledSpace(of: id) == space, let workspace = workspaces[space],
               workspace.focused == id, let target = workspace.swipeTarget(direction),
-              placements[target]?.space == space else { return nil }
+              tiledSpace(of: target) == space else { return nil }
         return target
     }
 
     /// Whether the window shows whole: false only for a column scrolled partly or wholly out of view.
     func isInView(_ id: WindowID) -> Bool {
-        placements[id]?.space.flatMap { workspaces[$0]?.isInView(id) } ?? true
+        tiledSpace(of: id).flatMap { workspaces[$0]?.isInView(id) } ?? true
     }
 
     /// How a window is laid out, for `%{window-layout}`: `tiling` in a column, `fullscreen` for scuttle's fullscreen,
     /// `floating` for any window that is not tiled.
     func layoutName(of id: WindowID) -> String {
-        guard let key = placements[id]?.space, let workspace = workspaces[key], workspace.contains(id) else { return "floating" }
+        guard let key = tiledSpace(of: id), let workspace = workspaces[key], workspace.contains(id) else { return "floating" }
         return workspace.fullscreen == id ? "fullscreen" : "tiling"
     }
 
@@ -45,7 +46,7 @@ extension Coordinator {
     /// what changed. Nil if the window is not tiled.
     func command<T>(on id: WindowID? = nil, _ change: (inout Workspace) -> T) -> T? {
         let id = id ?? focusedWindow
-        guard let key = placements[id]?.space else { return nil }
+        guard let key = tiledSpace(of: id) else { return nil }
         edit(key) { $0.focus(id) }
         let result = edit(key, change)
         flush()
@@ -57,14 +58,18 @@ extension Coordinator {
     /// During initial classification, remember the choice until AX settles. False for an unmanaged window.
     @discardableResult
     func setFloating(_ id: WindowID, _ floating: Bool) -> Bool {
-        if let settlement = settlements[id] {
+        if let settlement = tracked[id]?.settlement {
             settlement.floating = floating
             return true
         }
-        guard let placement = placements[id], let window = model.windows[id] else { return false }
-        if let space = placement.space { edit(space) { $0.remove(id) } }
-        heldTabs[id] = nil
-        placements[id] = Placement(floating: floating, space: nil)
+        guard let stage = tracked[id]?.stage, stage.isClassified, let window = model.windows[id] else { return false }
+        if let space = stage.space { edit(space) { $0.remove(id) } }
+        // A window still on its way to the focused display stays on its way, to float or tile once there.
+        if case .adopting = stage {
+            tracked[id]?.stage = .adopting(floating: floating)
+        } else {
+            tracked[id]?.stage = floating ? .floating : .untiled
+        }
         track(window)
         flush()
         return true

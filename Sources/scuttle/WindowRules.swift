@@ -46,19 +46,19 @@ extension Coordinator {
     /// One deadline and one retry chain per window, shared by missing AX and incomplete AX facts.
     func awaitClassification(_ id: UInt32, unsettled: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         guard unsettled else {
-            settlements[id] = nil
+            tracked[id]?.settlement = nil
             return false
         }
         let settlement: ClassificationSettlement
-        if let pending = settlements[id] {
+        if let pending = tracked[id]?.settlement {
             settlement = pending
         } else {
             settlement = ClassificationSettlement(now: now)
-            settlements[id] = settlement
+            tracked[id, default: TrackedWindow()].settlement = settlement
             retryClassification(id, settlement: settlement)
         }
         guard settlement.isWaiting(at: now) else {
-            settlements[id] = nil
+            tracked[id]?.settlement = nil
             return false
         }
         return true
@@ -66,11 +66,11 @@ extension Coordinator {
 
     private func retryClassification(_ id: UInt32, settlement: ClassificationSettlement) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak settlement] in
-            guard let self, let settlement, settlements[id] === settlement,
+            guard let self, let settlement, tracked[id]?.settlement === settlement,
                   let window = model.windows[id] else { return }
             track(window)
             flush()
-            if settlements[id] === settlement, settlement.isWaiting(at: ProcessInfo.processInfo.systemUptime) {
+            if tracked[id]?.settlement === settlement, settlement.isWaiting(at: ProcessInfo.processInfo.systemUptime) {
                 retryClassification(id, settlement: settlement)
             }
         }

@@ -109,7 +109,7 @@ struct WindowRuleIntegrationTests {
         let owner = try coordinator()
         _ = owner.classify(window, kind: .normal, resizable: true, title: "Untitled",
                            identifier: "Settings", lacksFullscreen: false) { _, _ in }
-        #expect(owner.placements[window.id] == nil)
+        #expect(owner.tracked[window.id] == nil)
         #expect(owner.windowFacts.facts(for: window)?.identifier == "Settings")
         owner.forget(window.id)
         #expect(owner.windowFacts.facts(for: window)?.identifier == nil)
@@ -142,15 +142,15 @@ struct WindowRuleIntegrationTests {
         }
         #expect(result.floating)
         #expect(!result.runsRules)
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
     }
 
     @Test func establishedFloatingChoiceIsNotReclassified() throws {
         let owner = try coordinator()
-        owner.placements[window.id] = Placement(floating: true, space: nil)
+        owner.tracked[window.id] = TrackedWindow(.floating)
         owner.track(window)
-        #expect(owner.placements[window.id]?.floating == true)
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked[window.id]?.stage.isFloating == true)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
         #expect(owner.windowFacts.facts(for: window) == nil)
     }
 }

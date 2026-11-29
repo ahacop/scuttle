@@ -52,8 +52,8 @@ extension Coordinator {
     /// Turns the window's full screen off through Accessibility, at most every couple of seconds: leaving full
     /// screen takes macOS most of a second.
     private func askToLeaveNativeFullscreen(_ wid: WindowID, pid: pid_t) {
-        if let asked = leavingFullscreen[wid], Date().timeIntervalSince(asked) < 2 { return }
-        leavingFullscreen[wid] = Date()
+        if let asked = tracked[wid]?.askedToLeaveFullscreen, Date().timeIntervalSince(asked) < 2 { return }
+        tracked[wid, default: TrackedWindow()].askedToLeaveFullscreen = Date()
         let app = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
         DispatchQueue.global(qos: .userInitiated).async {
             let element = axWindow(pid: pid, wid: wid, timeout: 0.5)
@@ -70,7 +70,8 @@ extension Coordinator {
     /// with scuttle's `fullscreen` there, as it asked for. A floating window, or one on an untiled workspace, is
     /// only let go.
     func finishLeavingNativeFullscreen(_ id: WindowID, in key: UInt64?) {
-        guard leavingFullscreen.removeValue(forKey: id) != nil else { return }
+        guard tracked[id]?.askedToLeaveFullscreen != nil else { return }
+        tracked[id]?.askedToLeaveFullscreen = nil
         if let key, workspaces[key]?.contains(id) == true {
             edit(key) {
                 $0.focus(id)

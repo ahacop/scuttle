@@ -134,14 +134,14 @@ final class HoverFocus {
         let state = AppState.shared
         guard state.enabled, !MissionControl.shared.active,
               !CGEventSource.buttonState(.combinedSessionState, button: .left),
-              let coordinator = state.coordinator, let id = under, coordinator.placements[id] != nil,
+              let coordinator = state.coordinator, let id = under, coordinator.isManaged(id),
               !SpaceSwitcher.shared.switching else { return nil }
         // A dialog, sheet or alert has keyboard focus when the front app's focused window is one scuttle has not
         // placed although it is on a current Space. Hover leaves it alone: focusing another window would bury
         // the dialog behind its app. An unplaced window on another Space (the front app's window after a
         // Cmd-Tab that was not followed, or on a Space scuttle has not seen yet) is no dialog.
         let front = frontWindowID()
-        if front != 0, coordinator.placements[front] == nil,
+        if front != 0, !coordinator.isManaged(front),
            coordinator.model.windows[front].map({ coordinator.isVisible($0.spaceID) }) ?? true { return nil }
         // A column scrolled partly or wholly out of view would scroll the strip under the pointer; a click does that.
         if !coordinator.isInView(id) { return nil }

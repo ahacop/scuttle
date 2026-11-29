@@ -4,13 +4,6 @@ import ScuttleConfig
 import ScuttleLayout
 import ScuttlePrivate
 
-/// What the coordinator knows about a window it has classified. `space` is nil off the user Spaces
-/// (on a native full-screen Space), where nothing is tiled.
-struct Placement {
-    let floating: Bool
-    var space: UInt64?
-}
-
 // The serialized owner of layout state: one Workspace per Space, keyed by Space ID, fed by the window and
 // display models, applied through the frame applier. Every change marks the workspaces it touched dirty; `flush` applies the
 // dirty workspaces that are on screen. Main thread only.
@@ -38,26 +31,13 @@ final class Coordinator {
     private var borders: BorderManager?
     func isBorderWindow(_ id: WindowID) -> Bool { borders?.isBorder(id) ?? false }
     var workspaces: [UInt64: Workspace] = [:]
-    var placements: [WindowID: Placement] = [:]
+    /// Every window the coordinator has taken note of, classified or not. See TrackedWindow.swift.
+    var tracked: [WindowID: TrackedWindow] = [:]
     var enqueueWindowRule: (Command, UInt32) -> Void = enqueueRule
     let windowFacts: WindowFactsCache
     var layouts = PendingLayouts()
     /// Counts overlapping full writes so an older completion cannot expose a newer pass's events.
     private var applying: [UInt64: Int] = [:]
-    private var frameRecovery: [WindowID: FrameRecovery] = [:]
-    /// Windows waiting for their initial Accessibility state to settle. See WindowRules.swift.
-    var settlements: [WindowID: ClassificationSettlement] = [:]
-    /// Newly shown windows at the exact frame of a tile of their app, held out of the workspaces for a moment in case
-    /// they are a tab switch: by newcomer, the tile's window. See Tabs.swift.
-    var heldTabs: [WindowID: WindowID] = [:]
-    /// Newcomers held once and not confirmed as tabs. They are tiled like any window from then on.
-    var notTabs: Set<WindowID> = []
-    /// New windows not yet classified, and the display that had focus when they first showed. See Adoption.swift.
-    var adoptTargets: [WindowID: String] = [:]
-    /// New windows on their way to the focused display, kept out of the workspaces until they arrive.
-    var adopting: Set<WindowID> = []
-    /// Windows scuttle asked to leave native full screen, with when it last asked. See NativeFullscreen.swift.
-    var leavingFullscreen: [WindowID: Date] = [:]
     /// The tiled window being dragged with the mouse, until the button is released, and its tile when the drag
     /// began: a tile that changes during the drag must not make the drop look like a resize. See Drag.swift.
     var drag: (id: WindowID, start: CGRect)?
@@ -74,6 +54,7 @@ final class Coordinator {
     /// A focus loss to no window remains attributable until another window or user input supersedes it.
     private var focusDeparture = FocusDeparture()
     /// Windows last seen minimized, so only the moment a window is minimized counts as it leaving its Space.
+    /// Kept apart from `tracked`: a window can be minimized before the coordinator takes note of it.
     private var minimizedIDs: Set<WindowID> = []
     /// The check that focuses another window after the focused one closed or was minimized. See `scheduleRefocus`.
     private var refocusCheck: DispatchWorkItem?
@@ -222,7 +203,7 @@ final class Coordinator {
     /// Apps can move themselves after the write and its retry have finished. Correct that event, not a timer.
     private func recoverFrame(of id: WindowID) {
         guard enabled, !MissionControl.shared.active,
-              let placement = placements[id], !placement.floating, let key = placement.space else { return }
+              let key = tiledSpace(of: id) else { return }
         // Scuttle's own writes and the user's drags neither spend nor replenish the correction budget, and come on
         // every frame while a window moves: they are told apart before the layout is worked out and the window
         // server is asked for the frame.
@@ -230,7 +211,7 @@ final class Coordinator {
             && !CGEventSource.buttonState(.combinedSessionState, button: .left)
         guard eligible, isVisible(key), let tile = workspaces[key]?.layout().frames[id] else { return }
         let resting = animator.isResting(id, at: scuttle_window_info(id).frame, for: tile)
-        if frameRecovery[id, default: FrameRecovery()].shouldReapply(tile: tile, resting: resting, eligible: eligible) {
+        if tracked[id]?.frameRecovery.shouldReapply(tile: tile, resting: resting, eligible: eligible) == true {
             layouts.dirty.insert(key)
             snap.insert(key)
         }
@@ -273,7 +254,7 @@ final class Coordinator {
         for key in shown {
             let here = scuttle_space_window_ids(key, false).map(\.uint32Value)
             // A minimized/hidden window can still have the right model Space but no tile. Re-read it on arrival.
-            let stale = here.filter { id in placements[id].map { $0.floating || $0.space == key } != true }
+            let stale = here.filter { id in tracked[id].map { $0.stage.isFloating == true || $0.stage.space == key } != true }
                 + (workspaces[key]?.windows ?? []).filter { !here.contains($0) }
             model.reconcile(stale)
         }
@@ -340,7 +321,7 @@ final class Coordinator {
         workspace.gaps = gaps(on: display)
         workspace.walls = walls(of: display)
         workspaces[to] = workspace
-        for (id, placement) in placements where placement.space == from { placements[id]!.space = to }
+        for (id, window) in tracked where window.stage.space == from { tracked[id]?.stage = .tiled(to) }
     }
 
     /// Resolve layout settings by a Space's current numbered position and display, which can change when Spaces
@@ -380,68 +361,70 @@ final class Coordinator {
                                on: displays.display(containingSpace: space).map(displays.monitor))
     }
 
+    /// The Space of the workspace the window has a column in, nil for a window that is not tiled now.
+    func tiledSpace(of id: WindowID) -> UInt64? { tracked[id]?.stage.space }
+
+    /// Whether the window has been classified: scuttle tiles it or has decided to let it float.
+    func isManaged(_ id: WindowID) -> Bool { tracked[id]?.stage.isClassified ?? false }
+
     /// Classifies a window the first time it is on screen, then keeps it in the workspace of its current Space
     /// while it is shown.
     func track(_ window: Window) {
-        if placements[window.id] == nil {
+        let id = window.id
+        if !isManaged(id) {
             // AX only lists windows on a Space that is on screen; the rest are classified when theirs is. Off, new
             // windows are not classified at all: that runs `[[rules]]` and moves them to the focused display.
             // Turning tiling back on reconciles, which tracks them then.
             guard enabled, window.isNormal, isVisible(window.spaceID) else { return }
             // Once, on the first classification attempt, not again on its retries.
-            if settlements[window.id] == nil { noteFirstShowing(window) }
-            let settlement = settlements[window.id]
+            if tracked[id]?.settlement == nil { noteFirstShowing(window) }
+            let settlement = tracked[id]?.settlement
             guard let classification = classify(window) else { return }
-            placements[window.id] = Placement(floating: settlement?.floating ?? classification.floating, space: nil)
-            if !classification.runsRules, adopt(window) { return }
+            let target = tracked[id]?.adoptTarget
+            tracked[id, default: TrackedWindow()].adoptTarget = nil
+            tracked[id]?.stage = settlement?.floating ?? classification.floating ? .floating : .untiled
+            if !classification.runsRules, let target, adopt(window, onto: target) { return }
         }
-        guard !adopting.contains(window.id) else { return }
+        guard let stage = tracked[id]?.stage else { return }
+        if case .adopting = stage { return }
         // Blocked from native full screen, the window keeps its tile until scuttle has brought it back. Not
         // blocked, it gives its tile up below: a full-screen Space has no workspace.
         if holdOutOfNativeFullscreen(window) { return }
         // Back from it: into its workspace if the full-screen Space took it out, then scuttle's fullscreen.
         // Still on its way (not yet ordered in), it is looked at again on its next event.
-        if leavingFullscreen[window.id] != nil, !isNativeFullscreenSpace(window.spaceID), window.isNormal {
+        if tracked[id]?.askedToLeaveFullscreen != nil, !isNativeFullscreenSpace(window.spaceID), window.isNormal {
             let key = key(of: window)
-            let old = placements[window.id]!.space
-            if let key, old != key, !placements[window.id]!.floating {
-                if let old { edit(old) { $0.remove(window.id) } }
-                edit(key) { $0.insert(window.id) }
-                placements[window.id]!.space = key
+            if let key, stage.space != key, stage.isFloating == false {
+                if let old = stage.space { edit(old) { $0.remove(id) } }
+                edit(key) { $0.insert(id) }
+                tracked[id]?.stage = .tiled(key)
             }
-            finishLeavingNativeFullscreen(window.id, in: key)
+            finishLeavingNativeFullscreen(id, in: key)
             return
         }
-        guard !placements[window.id]!.floating else { return }
-        let old = placements[window.id]!.space
-        if let old, window.isMinimized || !window.isOrderedIn, takeOverTile(of: window.id, in: old) {
-            placements[window.id]!.space = nil
+        guard stage.isFloating == false else { return }
+        let old = stage.space
+        if let old, window.isMinimized || !window.isOrderedIn, takeOverTile(of: id, in: old) {
+            tracked[id]?.stage = .untiled
             return
         }
+        if case .heldAsTab = stage { return }
         let new = window.isNormal ? key(of: window) : nil
-        guard old != new, heldTabs[window.id] == nil else { return }
-        if let old { edit(old) { $0.remove(window.id) } }
+        guard old != new else { return }
+        if let old { edit(old) { $0.remove(id) } }
         // A window coming from another Space's workspace is moving, not switching tabs: tabs share a Space.
         if let new, old == nil, holdAsTab(window, in: new) { return }
-        if let new { edit(new) { $0.insert(window.id) } }
-        placements[window.id]!.space = new
+        if let new { edit(new) { $0.insert(id) } }
+        tracked[id]?.stage = new.map { .tiled($0) } ?? .untiled
     }
 
     func forget(_ id: WindowID) {
         windowFacts.forget(id)
-        settlements[id] = nil
-        adoptTargets[id] = nil
-        adopting.remove(id)
         applier.forget(id)
         animator.forget(id)
-        frameRecovery[id] = nil
-        heldTabs[id] = nil
-        notTabs.remove(id)
         minimizedIDs.remove(id)
         focusDeparture.forget(id)
-        leavingFullscreen[id] = nil
-        guard let placement = placements.removeValue(forKey: id), let space = placement.space,
-              !takeOverTile(of: id, in: space) else { return }
+        guard let space = tracked.removeValue(forKey: id)?.stage.space, !takeOverTile(of: id, in: space) else { return }
         edit(space) { $0.remove(id) }
     }
 
@@ -483,7 +466,7 @@ final class Coordinator {
         }
         if deferring { return }
         focusing = nil
-        guard let key = placements[id]?.space, workspaces[key]?.focused != id else { return }
+        guard let key = tiledSpace(of: id), workspaces[key]?.focused != id else { return }
         edit(key) { $0.focus(id) }
     }
 
@@ -496,9 +479,9 @@ final class Coordinator {
         defer { if removed || minimized { focusDeparture.forget(window.id) } }
         guard removed || minimized else { return nil }
         let current = RefocusInput.current
-        guard let placement = placements[window.id],
+        guard let stage = tracked[window.id]?.stage, stage.isClassified,
               focusDeparture.hadFocus(window.id, focused: focusOwner, input: current),
-              let space = placement.space ?? (window.spaceID != 0 ? window.spaceID : nil)
+              let space = stage.space ?? (window.spaceID != 0 ? window.spaceID : nil)
                 ?? displays.display(containing: window.frame)?.currentSpaceID else { return nil }
         return FocusRepair(leaving: RefocusWindow(id: window.id, pid: window.pid, space: space,
                                                   display: displays.display(containingSpace: space)?.uuid), removed: removed, input: current)
@@ -621,7 +604,7 @@ final class Coordinator {
                     guard self.enabled, self.applier.allows(permit) else { return }
                     for result in results {
                         if let got = result.got, self.animator.isResting(result.job.id, at: got, for: result.job.frame) {
-                            self.frameRecovery[result.job.id] = nil
+                            self.tracked[result.job.id]?.frameRecovery = FrameRecovery()
                         }
                     }
                     self.animator.noteLanded(results)

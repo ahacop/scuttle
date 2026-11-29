@@ -43,8 +43,8 @@ struct WindowTrackingTests {
         workspace.insert(window.id)
         workspace.insert(sibling)
         owner.workspaces[space] = workspace
-        owner.placements[window.id] = Placement(floating: false, space: space)
-        owner.placements[sibling] = Placement(floating: false, space: space)
+        owner.tracked[window.id] = TrackedWindow(.tiled(space))
+        owner.tracked[sibling] = TrackedWindow(.tiled(space))
         return (owner, window)
     }
 
@@ -55,7 +55,7 @@ struct WindowTrackingTests {
         var window = original
         departure.apply(to: &window)
         owner.track(window)
-        #expect(owner.placements[window.id]?.space == nil)
+        #expect(owner.tiledSpace(of: window.id) == nil)
         #expect(owner.workspaces[10]?.windows == [sibling])
         #expect(owner.layouts.dirty.contains(10))
         let after = try #require(owner.workspaces[10]?.layout().frames[sibling])
@@ -65,7 +65,7 @@ struct WindowTrackingTests {
     @Test func normalWindowOnHiddenSpaceKeepsItsTile() {
         let (owner, window) = fixture(space: 20)
         owner.track(window)
-        #expect(owner.placements[window.id]?.space == 20)
+        #expect(owner.tiledSpace(of: window.id) == 20)
         #expect(owner.workspaces[20]?.windows == [window.id, sibling])
         #expect(owner.layouts.dirty.isEmpty)
     }
@@ -78,22 +78,21 @@ struct WindowTrackingTests {
         #expect(owner.workspaces[10]?.windows == [sibling])
         window.isOrderedIn = true
         owner.track(window)
-        #expect(owner.placements[window.id]?.space == 10)
+        #expect(owner.tiledSpace(of: window.id) == 10)
         #expect(Set(owner.workspaces[10]?.windows ?? []) == [window.id, sibling])
     }
 
     @Test func nativeTabTakesOverBeforeTheOldTileIsReleased() {
         let (owner, original) = fixture()
         let newcomer: UInt32 = 900_080
-        owner.placements[newcomer] = Placement(floating: false, space: nil)
-        owner.heldTabs[newcomer] = original.id
+        owner.tracked[newcomer] = TrackedWindow(.heldAsTab(of: original.id))
         var window = original
         window.isOrderedIn = false
         owner.track(window)
         #expect(owner.workspaces[10]?.windows == [newcomer, sibling])
-        #expect(owner.placements[original.id]?.space == nil)
-        #expect(owner.placements[newcomer]?.space == 10)
-        #expect(owner.heldTabs.isEmpty)
+        #expect(owner.tiledSpace(of: original.id) == nil)
+        #expect(owner.tiledSpace(of: newcomer) == 10)
+        #expect(!owner.tracked.values.contains { $0.stage == .heldAsTab(of: original.id) })
     }
 
     @Test(arguments: [nil, false])
@@ -103,8 +102,8 @@ struct WindowTrackingTests {
         var window = original
         window.spaceID = fullscreenSpace
         owner.track(window)
-        #expect(owner.leavingFullscreen.isEmpty, "it is not asked to leave full screen")
-        #expect(owner.placements[window.id]?.space == nil)
+        #expect(owner.tracked.values.allSatisfy { $0.askedToLeaveFullscreen == nil }, "it is not asked to leave full screen")
+        #expect(owner.tiledSpace(of: window.id) == nil)
         #expect(owner.workspaces[10]?.windows == [sibling])
         #expect(owner.workspaces[fullscreenSpace] == nil, "nothing is tiled on a full-screen Space")
         let after = try #require(owner.workspaces[10]?.layout().frames[sibling])
@@ -112,7 +111,7 @@ struct WindowTrackingTests {
 
         window.spaceID = 10
         owner.track(window)
-        #expect(owner.placements[window.id]?.space == 10)
+        #expect(owner.tiledSpace(of: window.id) == 10)
         #expect(Set(owner.workspaces[10]?.windows ?? []) == [window.id, sibling])
         #expect(owner.workspaces[10]?.fullscreen == nil, "back as a column, not in scuttle's fullscreen")
     }
@@ -128,17 +127,17 @@ struct WindowTrackingTests {
     @Test func windowBlockedFromNativeFullScreenKeepsItsTileAndComesBackFullscreen() {
         let (owner, original) = fixture(blockNativeFullscreen: true)
         // Already asked to leave a moment ago, so tracking it does not go to Accessibility again.
-        owner.leavingFullscreen[original.id] = Date()
+        owner.tracked[original.id, default: TrackedWindow()].askedToLeaveFullscreen = Date()
         var window = original
         window.spaceID = fullscreenSpace
         owner.track(window)
-        #expect(owner.placements[window.id]?.space == 10)
+        #expect(owner.tiledSpace(of: window.id) == 10)
         #expect(owner.workspaces[10]?.windows == [window.id, sibling])
         #expect(owner.layouts.dirty.isEmpty)
 
         window.spaceID = 10
         owner.track(window)
-        #expect(owner.leavingFullscreen.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.askedToLeaveFullscreen == nil })
         #expect(owner.workspaces[10]?.windows == [window.id, sibling])
         #expect(owner.workspaces[10]?.fullscreen == window.id)
     }
@@ -146,10 +145,10 @@ struct WindowTrackingTests {
     @Test func aFloatingWindowNeverAcquiresATile() {
         let (owner, window) = fixture()
         owner.workspaces[10]?.remove(window.id)
-        owner.placements[window.id] = Placement(floating: true, space: nil)
+        owner.tracked[window.id] = TrackedWindow(.floating)
         owner.track(window)
         #expect(owner.workspaces[10]?.windows == [sibling])
-        #expect(owner.placements[window.id]?.floating == true)
-        #expect(owner.placements[window.id]?.space == nil)
+        #expect(owner.tracked[window.id]?.stage.isFloating == true)
+        #expect(owner.tiledSpace(of: window.id) == nil)
     }
 }

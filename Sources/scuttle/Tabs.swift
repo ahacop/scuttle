@@ -7,8 +7,8 @@ extension Coordinator {
     /// Holds a newly shown window out of the workspace if it may be the next tab of a tile of its app, and has not been
     /// held before. `settleTab` tiles it after 250 ms if the tile's window is still there.
     func holdAsTab(_ window: Window, in key: UInt64) -> Bool {
-        guard !notTabs.contains(window.id), let tab = tab(replacedBy: window, in: key) else { return false }
-        heldTabs[window.id] = tab
+        guard tracked[window.id]?.wasHeldAsTab != true, let tab = tab(replacedBy: window, in: key) else { return false }
+        tracked[window.id]?.stage = .heldAsTab(of: tab)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.settleTab(window.id) }
         return true
     }
@@ -28,17 +28,18 @@ extension Coordinator {
     /// When a tile's window is ordered out or closed just after a window of its app came in at its frame, that was
     /// a tab switch: the held new tab takes over the tile. False if no newcomer is held for this tile.
     func takeOverTile(of id: WindowID, in key: UInt64) -> Bool {
-        guard let newcomer = heldTabs.first(where: { $0.value == id })?.key else { return false }
-        heldTabs[newcomer] = nil
+        guard let newcomer = tracked.first(where: { $0.value.stage == .heldAsTab(of: id) })?.key else { return false }
         edit(key) { $0.replace(id, with: newcomer) }
-        placements[newcomer]!.space = key
+        tracked[newcomer]?.stage = .tiled(key)
         return true
     }
 
     /// The tile's window stayed: the held newcomer was a window of its own, so it is tiled like any other.
     private func settleTab(_ id: WindowID) {
-        guard heldTabs.removeValue(forKey: id) != nil, let window = model.windows[id] else { return }
-        notTabs.insert(id)
+        guard case .heldAsTab = tracked[id]?.stage else { return }
+        tracked[id]?.stage = .untiled
+        guard let window = model.windows[id] else { return }
+        tracked[id]?.wasHeldAsTab = true
         track(window)
         flush()
     }

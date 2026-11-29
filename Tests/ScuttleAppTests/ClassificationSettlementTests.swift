@@ -14,39 +14,39 @@ struct ClassificationSettlementTests {
         for index in 0..<1000 {
             #expect(owner.awaitClassification(67, unsettled: true, now: 100 + Double(index) / 1000))
         }
-        #expect(owner.settlements[67]?.deadline == 101)
+        #expect(owner.tracked[67]?.settlement?.deadline == 101)
         #expect(!owner.awaitClassification(67, unsettled: true, now: 101))
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
     }
 
     @Test func readyWindowDoesNotWaitAndCancelsAnyRetry() {
         let owner = coordinator()
         #expect(!owner.awaitClassification(67, unsettled: false, now: 100))
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
         #expect(owner.awaitClassification(67, unsettled: true, now: 100))
         #expect(!owner.awaitClassification(67, unsettled: false, now: 100.2))
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
     }
 
     @Test func missingAXAndResizeSettlingShareOneDeadline() {
         let owner = coordinator()
         // AX is missing at first; when it appears, resizing is still unavailable.
         #expect(owner.awaitClassification(67, unsettled: true, now: 100))
-        let original = owner.settlements[67]
+        let original = owner.tracked[67]?.settlement
         #expect(owner.awaitClassification(67, unsettled: true, now: 100.8))
-        #expect(owner.settlements[67] === original)
+        #expect(owner.tracked[67]?.settlement === original)
         #expect(!owner.awaitClassification(67, unsettled: true, now: 101.01))
     }
 
     @Test func forgettingWindowInvalidatesItsRetryAndReusedIDStartsFresh() {
         let owner = coordinator()
         #expect(owner.awaitClassification(67, unsettled: true, now: 100))
-        let original = owner.settlements[67]
+        let original = owner.tracked[67]?.settlement
         owner.forget(67)
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
         #expect(owner.awaitClassification(67, unsettled: true, now: 100.1))
-        #expect(owner.settlements[67] !== original)
-        #expect(owner.settlements[67]?.deadline == 101.1)
+        #expect(owner.tracked[67]?.settlement !== original)
+        #expect(owner.tracked[67]?.settlement?.deadline == 101.1)
     }
 
     @Test func windowsHaveIndependentDeadlines() {
@@ -66,11 +66,11 @@ struct ClassificationSettlementTests {
         #expect(owner.setFloating(67, false))
         #expect(owner.isFloating(67) == false)
         #expect(owner.setFloating(67, true))
-        let settlement = owner.settlements[67]
+        let settlement = owner.tracked[67]?.settlement
         #expect(!owner.awaitClassification(67, unsettled: false, now: 100.2))
         // track retains this snapshot while classification clears the pending entry.
         #expect(settlement?.floating == true)
-        #expect(owner.settlements.isEmpty)
+        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
     }
 
     @Test func aWindowStillComingOutOfTheDockIsNotClassifiedYet() {
