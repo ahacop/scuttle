@@ -18,9 +18,10 @@ func switchSpace(toSpaceID target: SpaceID, on display: Display, landed: (() -> 
     return SpaceSwitcher.shared.request(target, on: display.uuid, slide: slide, landed: landed)
 }
 
-/// The Space the display is on, or is switching to while a switch is in flight.
+/// The Space the display is on, or is switching to while a switch is in flight, or a slide waits to start one.
 func targetSpaceID(on display: Display) -> SpaceID {
-    SpaceSwitcher.shared.destination(on: display.uuid) ?? display.currentSpaceID
+    WorkspaceSlide.shared.destination(on: display.uuid) ?? SpaceSwitcher.shared.destination(on: display.uuid)
+        ?? display.currentSpaceID
 }
 
 // Native movement is not cancellable. Keep its ownership until WindowServer acknowledges the posted

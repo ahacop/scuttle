@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Workspaces can slide vertically when you switch between them, as in niri: set `[animations] workspace-switch = 'slide'`. The workspace being left slides out and the one arriving slides in, over `duration-ms`, while the menu bar and the Dock stay put. macOS has no such animation, so scuttle draws it from images of the two workspaces, which needs Screen Recording; macOS asks the first time. Until scuttle has it, and for the first switch to a workspace since scuttle started, the switch is instant.
+
 ## 0.11
 
 - The config is read strictly, and the forms older versions accepted are errors now instead of warnings. `[gaps] inner` must be a number, not `{ horizontal, vertical }`. Gaps and `[borders] width` must be 0 or more, and the width must be a finite number. `[workspace-to-display]` keys are plain numbers: `1`, not `01` or `+1`. With no warnings left, the menu bar no longer has a "Config warning" item. `scuttle doctor` still warns about missing bindings and `[workspace.N]` tables past the last workspace.

@@ -114,6 +114,7 @@ final class AppState {
             if let coordinator {
                 if coordinator.update(config: config) { numbers.arrange() }
                 hoverFocus.update(config: config.focusFollowsMouse)
+                WorkspaceSlide.shared.update()
             }
             applyStartAtLogin(config.startAtLogin)
         case .failure(let error):

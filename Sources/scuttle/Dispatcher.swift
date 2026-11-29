@@ -170,7 +170,11 @@ enum Dispatcher {
             arrive()
             return "workspace \(n)"
         }
-        guard switchSpace(toSpaceID: space, on: display, landed: arrive) else { throw Refusal("switch to workspace \(n) failed") }
+        // Workspaces are stacked top to bottom: a higher number is further down.
+        let downward = numbers.number(of: targetSpaceID(on: display)).map { n > $0 } ?? true
+        guard WorkspaceSlide.shared.switchSpace(to: space, on: display, downward: downward, landed: arrive) else {
+            throw Refusal("switch to workspace \(n) failed")
+        }
         return "workspace \(n)"
     }
 

@@ -323,11 +323,24 @@ after a macOS update. It is off by default.
 | `enabled` | `true` | Animate window moves instead of jumping, and slide between a window in macOS full screen and the workspace next to it instead of cutting. Always off while Reduce Motion is on in macOS. |
 | `duration-ms` | `200` | About how long a move or a slide lasts, up to 1000. `0` turns animation off. |
 | `resize` | `'instant'` | `'instant'`: a window is given its new size at once and only its position is animated. This looks smooth with every app. `'glide'`: the size is animated too, which stutters in apps that can't redraw that fast. A size that changes by 16 points or less is still given at once. |
+| `workspace-switch` | `'instant'` | `'instant'`: switching workspaces changes the Space at once. `'slide'`: the workspace being left slides out and the one arriving slides in, vertically, as in niri: up for a higher number, down for a lower one. The menu bar and the Dock stay put. Needs Screen Recording (see below). Applies to `workspace` and `move-window-to-workspace --follow`. |
 
 </div>
 
 Changes to a workspace that isn't visible are applied without animation when
 you switch to it, including with `move-window-to-workspace --follow`.
+
+macOS has no vertical Space animation, so `workspace-switch = 'slide'` draws
+one over an instant switch, from images of the two workspaces. The image of
+the workspace arriving is the one scuttle saved when it was last on screen:
+a moment after it arrived, and again as you left it. A workspace that hasn't
+been on screen since scuttle started has no image yet, so the first switch to
+it is instant. Each saved image takes memory: about 4 bytes per pixel of the
+display, per workspace.
+
+The images need Screen Recording. The first time a slide needs it, macOS asks;
+allow scuttle in **System Settings > Privacy & Security > Screen & System Audio
+Recording**, then quit and reopen scuttle. Until then, switches are instant.
 
 ## `[drag]`
 
@@ -587,6 +600,7 @@ space-switch = 'instant'        # instant (Space switch only past the last colum
 enabled = true                  # window moves are animated; off while Reduce Motion is on
 duration-ms = 200               # about how long a move lasts
 resize = 'instant'              # instant: only positions are animated | glide: sizes are animated too
+workspace-switch = 'instant'    # instant | slide: workspaces slide vertically (needs Screen Recording)
 
 [drag]
 placeholders = true             # outlines on a dragged window's column and the column it will be swapped with

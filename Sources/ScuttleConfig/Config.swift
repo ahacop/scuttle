@@ -413,11 +413,21 @@ public enum ResizeAnimation: String, CaseIterable {
     case glide
 }
 
+/// `[animations] workspace-switch`: what a switch between two workspaces on a display looks like.
+public enum WorkspaceSwitchAnimation: String, CaseIterable {
+    /// The Space changes at once.
+    case instant
+    /// The workspace being left slides out and the one arriving slides in, vertically, as in niri. Needs Screen
+    /// Recording.
+    case slide
+}
+
 public struct Animations: Equatable {
     public var enabled = true
     /// Roughly how long a window takes to reach its tile. 0 jumps, as with animations off.
     public var durationMs = 200
     public var resize = ResizeAnimation.instant
+    public var workspaceSwitch = WorkspaceSwitchAnimation.instant
 
     public init() {}
 
@@ -426,6 +436,7 @@ public struct Animations: Equatable {
         durationMs = try t.int("duration-ms") ?? durationMs
         guard (0...1000).contains(durationMs) else { throw ConfigError(path: t.path("duration-ms"), "must be 0 to 1000") }
         resize = try t.choice("resize") ?? resize
+        workspaceSwitch = try t.choice("workspace-switch") ?? workspaceSwitch
         try t.done()
     }
 }

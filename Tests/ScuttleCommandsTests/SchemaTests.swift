@@ -131,6 +131,7 @@ struct SchemaTests {
         enabled = true
         duration-ms = 100
         resize = 'glide'
+        workspace-switch = 'slide'
 
         [drag]
         placeholders = false

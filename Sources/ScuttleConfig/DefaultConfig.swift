@@ -78,6 +78,7 @@ extension Config {
     enabled = true                  # window moves are animated; off while Reduce Motion is on
     duration-ms = 200               # about how long a move lasts
     resize = 'instant'              # instant: only positions are animated | glide: sizes are animated too
+    workspace-switch = 'instant'    # instant | slide: workspaces slide vertically (needs Screen Recording)
 
     [drag]
     placeholders = true             # outlines on a dragged window's column and the column it will be swapped with

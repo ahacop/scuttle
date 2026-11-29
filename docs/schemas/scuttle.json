@@ -208,6 +208,12 @@
           "enum": ["instant", "glide"],
           "default": "instant",
           "description": "instant sets a window's new size at once and glides only its position, which is smooth in every app. glide changes the size a step each frame too, smooth only in apps that redraw that fast."
+        },
+        "workspace-switch": {
+          "type": "string",
+          "enum": ["instant", "slide"],
+          "default": "instant",
+          "description": "instant changes the Space at once. slide slides the workspace being left out and the one arriving in, vertically, as in niri. Needs Screen Recording."
         }
       }
     },

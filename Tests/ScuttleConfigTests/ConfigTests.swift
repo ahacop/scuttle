@@ -550,6 +550,14 @@ struct ConfigTests {
         assertError("[drag]\nsplit-trigger = 'alt'\n", path: "drag.split-trigger", line: 2, contains: "unknown key")
         assertError("[animations]\nresize = 'slow'\n", path: "animations.resize", line: 2, contains: "'instant', 'glide'")
         assertError("[animations]\nduration-ms = -1\n", path: "animations.duration-ms", line: 2, contains: "0 to 1000")
+    }
+
+    @Test func `Workspace switches are instant unless asked to slide`() throws {
+        #expect(Animations().workspaceSwitch == .instant, "a slide needs Screen Recording, so it is asked for")
+        let config = try Config.parse("[animations]\nworkspace-switch = 'slide'\n")
+        #expect(config.animations.workspaceSwitch == .slide)
+        assertError("[animations]\nworkspace-switch = 'fade'\n", path: "animations.workspace-switch", line: 2,
+                    contains: "'instant', 'slide'")
         assertError("[drag]\nghost = true\n", path: "drag.ghost", line: 2, contains: "unknown key")
     }
 
