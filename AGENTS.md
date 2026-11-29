@@ -36,7 +36,8 @@ Check claims about features against this list and the docs, not against other ti
 - `just build`, `just test` (Swift tests and `scripts/tests`), `IDENTITY=<hash> scripts/bundle.sh` for a signed
   bundle that keeps its Accessibility grant.
 - Animation performance is measured with `scripts/anim` (see its README). Recordings take over the screen and need
-  it unlocked and left alone.
+  it unlocked and left alone. While working on one animation, record and measure only it with `just anim <name>`
+  (`glide`, `more`, `swap`, `fullscreen`, `slide`); `just anim-check` compares everything with the last release.
 - Before a change meant to make animations faster or smoother, read `.claude/skills/anim-perf/SKILL.md` (the
   `anim-perf` skill): the baseline, the A/B loop and the rules that keep the numbers honest.
 - Commit and push only when asked.

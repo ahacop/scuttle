@@ -1,0 +1,27 @@
+# Sliding between workspaces: workspace 4, which must be empty, and workspace 5, the test windows'. Needs
+# `[animations] workspace-switch = 'slide'`, which `anim.sh slide` sets. slide.py measures each `workspace` line. Starts as
+# scenario.txt does: three half-width columns A B C, A focused.
+sleep 0.5
+# Something the recording can be matched to the trace by: the strip scrolls.
+focus right
+sleep 0.9
+focus left
+sleep 0.9
+# The first switch to workspace 4 cuts: scuttle has no image of it yet.
+workspace 4
+sleep 1.2
+# Up to the windows and back down, three times.
+workspace 5
+sleep 1.2
+workspace 4
+sleep 1.2
+workspace 5
+sleep 1.2
+workspace 4
+sleep 1.2
+workspace 5
+sleep 1.2
+workspace 4
+sleep 1.2
+workspace 5
+sleep 1.2

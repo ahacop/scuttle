@@ -43,6 +43,11 @@ docs:
 anim-check runs="3":
     scripts/anim/check.sh {{runs}}
 
+# Record one animation with this build and measure it with its own analyzer: glide, more, swap, fullscreen or slide.
+# About 15 to 30 seconds a run. See scripts/anim/README.md.
+anim animation runs="1":
+    scripts/anim/anim.sh {{animation}} {{runs}}
+
 # Fuzz the debug build in the Tart VM: random actions, layout invariants checked after each. See scripts/fuzz.py.
 fuzz seed="1" steps="150": build
     scripts/vm-fuzz.sh {{seed}} {{steps}}

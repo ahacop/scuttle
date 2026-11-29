@@ -6,6 +6,24 @@ Records scuttle animating three test windows and measures how smooth it was.
 APP=$PWD/build/scuttle.app scripts/anim/bench.sh /tmp/anim/mine 3
 ```
 
+To record one animation with this build and measure only it, with its own analyzer:
+
+```sh
+just anim slide        # or glide, more, swap, fullscreen; `just anim slide 3` for three runs
+```
+
+`anim.sh` bundles and signs `build/scuttle.app`, records the animation's scenario with `run.sh` and runs that
+animation's analyzer, failing if it finds a failure. Use it while working on one animation; `check.sh` (`just
+anim-check`) compares everything with the last release before a release.
+
+| animation | scenario | analyzer |
+|---|---|---|
+| `glide` | `scenario.txt` | `analyze.py`, borders included |
+| `more` | `scenario-more.txt` | `analyze.py` |
+| `swap` | `scenario-swap.txt` | `analyze.py` |
+| `fullscreen` | `scenario-fullscreen.txt`, with `FULLSCREEN=1` | `switch.py` |
+| `slide` | `scenario-slide.txt`, with `workspace-switch = 'slide'` | `slide.py` |
+
 `bench.sh` runs `run.sh` several times and prints each measure's mean and range. `run.sh` on its own makes one
 recording and prints a table per command. Each run takes over the screen for about 20 seconds on workspace 5,
 which must be empty, and returns to the workspace it started on. Don't touch the mouse or keyboard meanwhile.
@@ -29,6 +47,12 @@ which must be empty, and returns to the workspace it started on. Don't touch the
   how long after the command the screen first changed, for how many frames, and where the full-screen window's
   edge was on each of them. A cut is one frame, 0 to 100; a slide counts across evenly. Run by run.sh after
   analyze.py; `switch-<n>-<label>.png` are its frames.
+- `slide.py`: for a scenario's `workspace` lines with `[animations] workspace-switch = 'slide'`, between
+  workspace 4, empty, and workspace 5, the test windows'. On every frame, how much of the screen the test windows
+  cover and where their top edge is. Arriving the cover should only grow and leaving only shrink; any going back is
+  a `flash` (the Space showing before the slide's panel did read 73 to 100), and over 15 fails. A switch other than
+  the first to a workspace that cuts fails too. `slide-<n>-<workspace>.png` are its frames. `run.sh` takes
+  `NO_ANALYZE=1` to leave the measuring to `anim.sh`.
 - `table.py`: `ab.sh`'s runs side by side, a row per build under each condition, and with `--commands` per
   command: a change can help one kind of command and hurt another, which a run's totals hide.
 - `animcal.swift`, `cal.sh`, `cal.py`: calibration. See below.
@@ -73,7 +97,8 @@ that stutters most. `scenario-fullscreen.txt` is the one thing here that isn't w
 the tiled workspace and a window in macOS's native full screen by activating apps, as Cmd-Tab does. It needs
 `FULLSCREEN=1`, which has run.sh add a fourth window, F, in full screen; `WORKSPACE=<n>` puts the tiled test
 windows on that workspace instead of 5, which leaves the Spaces of the workspaces after it between them and F.
-`switch.py` measures it. Give one as run.sh's second argument, or as `SCENARIO=scripts/anim/scenario-more.txt` to
+`switch.py` measures it. `scenario-slide.txt` switches between workspaces 4 and 5, which must both be empty, with the
+slide on; `slide.py` measures it. Give one as run.sh's second argument, or as `SCENARIO=scripts/anim/scenario-more.txt` to
 ab.sh, bench.sh and check.sh. The drags move the real pointer and press its button.
 
 Every column is as tall as the display and holds one window, so there are no heights to test; macOS full screen

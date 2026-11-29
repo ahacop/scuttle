@@ -16,6 +16,7 @@
 # workspace's. WORKSPACE is the workspace the test windows are put on, 5 by default: an earlier one, which must be
 # empty too, leaves Spaces between them and F.
 # RESIZE is `[animations] resize`: glide (default) or instant. CONFIG_SET adds settings, as config.py takes them.
+# NO_ANALYZE=1 records without measuring.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/awake.sh"
@@ -90,5 +91,8 @@ sleep 0.6
 ANIMTEST="$bin/animtest" "$bin/animbench" "$out" "$scenario"
 wait "$ff" || true
 cleanup; trap - EXIT
-python3 "$here/analyze.py" "$out"
-if grep -q '^activate' "$scenario"; then python3 "$here/switch.py" "$out"; fi
+# NO_ANALYZE=1 leaves the measuring to the caller, as anim.sh does with each animation's own analyzer.
+if [[ -z "${NO_ANALYZE:-}" ]]; then
+  python3 "$here/analyze.py" "$out"
+  if grep -q '^activate' "$scenario"; then python3 "$here/switch.py" "$out"; fi
+fi
