@@ -295,20 +295,7 @@
       "additionalProperties": false,
       "description": "Gaps in points. A side or axis left out keeps its default.",
       "properties": {
-        "inner": {
-          "description": "Points between columns.",
-          "oneOf": [
-            { "type": "integer", "minimum": 0 },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "horizontal": { "type": "integer", "minimum": 0, "description": "Between columns. The same as giving `inner` a number." },
-                "vertical": { "type": "integer", "minimum": 0, "deprecated": true, "description": "Ignored: a column is one window, as tall as the display." }
-              }
-            }
-          ]
-        },
+        "inner": { "type": "integer", "minimum": 0, "description": "Points between columns." },
         "outer": {
           "description": "Points between tiled windows and the screen edge: one value, or per side.",
           "oneOf": [

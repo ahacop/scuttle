@@ -93,7 +93,7 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print(keys ? "app: key bindings on" : "app: key bindings off, could not create the keyboard event tap (Accessibility?)")
         }
         let missingDesktops = !scuttle_can_manage_spaces() && !state.numbers.missing.isEmpty
-        let trouble = state.configError != nil || !state.config.warnings.isEmpty || !otherTilers.isEmpty || !hotkeysActive || missingDesktops
+        let trouble = state.configError != nil || !otherTilers.isEmpty || !hotkeysActive || missingDesktops
         guard let button = statusItem.button else { return }
         let title = (workspace.map { "\($0)" } ?? "?") + (trouble ? "!" : "")
         let disabled = !state.enabled
@@ -128,9 +128,6 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let error = state.configError {
             menu.addItem(withTitle: "Config error: \(error)", action: nil, keyEquivalent: "")
-        }
-        for warning in state.config.warnings {
-            menu.addItem(withTitle: "Config warning: \(warning)", action: nil, keyEquivalent: "")
         }
         if !otherTilers.isEmpty {
             menu.addItem(withTitle: otherTilersWarning(otherTilers), action: nil, keyEquivalent: "")

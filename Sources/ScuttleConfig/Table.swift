@@ -1,11 +1,6 @@
 import Foundation
 import TOMLDecoder
 
-/// The warnings of one parse, shared by the root table and every table nested in it.
-final class ConfigWarningSink {
-    var warnings: [ConfigWarning] = []
-}
-
 /// A TOML table read strictly: every key read is remembered and `done()` rejects the rest, so a
 /// typo like `gap` is an error instead of being ignored. Each read returns nil when the key is
 /// absent and throws a `ConfigError` naming the key path when the value has the wrong type.
@@ -15,25 +10,16 @@ final class ConfigWarningSink {
 final class Table {
     let path: String
     private let table: TOMLTable
-    let warningSink: ConfigWarningSink
     private var used: Set<String> = []
-    /// Old key names already warned about, so reading a key twice warns once.
-    private var compatibilityWarnings: Set<String> = []
 
-    init(_ table: TOMLTable, path: String = "", warningSink: ConfigWarningSink = ConfigWarningSink()) {
+    init(_ table: TOMLTable, path: String = "") {
         self.table = table
         self.path = path
-        self.warningSink = warningSink
     }
 
     var keys: [String] { table.keys }
 
     func path(_ key: String) -> String { path.isEmpty ? key : "\(path).\(key)" }
-
-    /// Records a warning at `key`; `parse` fills in its line.
-    func warn(_ key: String, _ message: String, fix: ConfigFix? = nil) {
-        warningSink.warnings.append(ConfigWarning(path: path(key), message, fix: fix))
-    }
 
     func bool(_ key: String) throws -> Bool? { try scalar(key, "true or false") { try $0.bool(forKey: $1) } }
     func int(_ key: String) throws -> Int? { try scalar(key, "an integer") { Int(try $0.integer(forKey: $1)) } }
@@ -95,7 +81,7 @@ final class Table {
     func table(_ key: String) throws -> Table? {
         guard let actualKey = use(key) else { return nil }
         guard let nested = try? table.table(forKey: actualKey) else { throw ConfigError(path: path(actualKey), "expected a table") }
-        return Table(nested, path: path(actualKey), warningSink: warningSink)
+        return Table(nested, path: path(actualKey))
     }
 
     /// An array of tables, as written with `[[key]]`.
@@ -105,7 +91,7 @@ final class Table {
         return try (0..<array.count).map { index in
             let path = "\(path(actualKey))[\(index)]"
             guard let nested = try? array.table(atIndex: index) else { throw ConfigError(path: path, "expected a table") }
-            return Table(nested, path: path, warningSink: warningSink)
+            return Table(nested, path: path)
         }
     }
 
@@ -134,33 +120,16 @@ final class Table {
         }
     }
 
-    /// Marks `key` as read, warning once about an old name; returns the name it is written under, nil if absent.
+    /// Marks `key` as read; returns it, nil if absent.
     private func use(_ key: String) -> String? {
-        let change = keyChangeForNew(key)
-        if table.contains(key: key) {
-            used.insert(key)
-            if let change, table.contains(key: change.old) {
-                used.insert(change.old)
-                if compatibilityWarnings.insert(change.old).inserted {
-                    warn(change.old, "ignored: '\(key)' is set (renamed from '\(change.old)' in \(change.version))")
-                }
-            }
-            return key
-        }
-        guard let change, table.contains(key: change.old) else { return nil }
-        used.insert(change.old)
-        if compatibilityWarnings.insert(change.old).inserted {
-            warn(change.old, "renamed to '\(change.new)' in \(change.version); the old name still works",
-                 fix: ConfigFix(replace: change.old, with: change.new))
-        }
-        return change.old
+        guard table.contains(key: key) else { return nil }
+        used.insert(key)
+        return key
     }
 
-    /// The name `key` is written under in the TOML: itself, or the old name of a renamed key. Reads nothing.
+    /// `key` if it is written in the TOML. Reads nothing.
     private func present(_ key: String) -> String? {
-        if table.contains(key: key) { return key }
-        guard let change = keyChangeForNew(key), table.contains(key: change.old) else { return nil }
-        return change.old
+        table.contains(key: key) ? key : nil
     }
 
     /// The array at `key` if it holds only strings.
@@ -184,13 +153,6 @@ final class Table {
         }
     }
 
-    private func keyChangeForNew(_ key: String) -> KeyChange? {
-        KeyChange.shipped.first { $0.table == normalizedPath && $0.new == key }
-    }
-
-    private var normalizedPath: String {
-        path.replacingOccurrences(of: #"\[\d+\]"#, with: "", options: .regularExpression)
-    }
 }
 
 /// TOMLDecoder puts the line in its error text, e.g. `(Line 3) Invalid integer value ...`.

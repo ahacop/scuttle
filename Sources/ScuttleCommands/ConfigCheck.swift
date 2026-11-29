@@ -9,10 +9,10 @@ public struct ConfigFinding: Equatable, CustomStringConvertible {
     public var description: String { "\(level.rawValue): \(message)" }
 }
 
-/// Checks a parsed config beyond what parsing guarantees: parser warnings, every binding and rule command in the
+/// Checks a parsed config beyond what parsing guarantees: every binding and rule command in the
 /// vocabulary, some bindings, and no `[workspace.N]` table past the last workspace.
 public func checkConfig(_ config: Config) -> [ConfigFinding] {
-    var findings = config.warnings.map { ConfigFinding(level: .warning, message: $0.description) }
+    var findings: [ConfigFinding] = []
     func check(_ commands: [String], at place: String) {
         for text in commands {
             do {

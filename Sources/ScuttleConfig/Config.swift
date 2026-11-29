@@ -46,8 +46,6 @@ public struct Config: Equatable {
     public var rules: [WindowRule] = []
     /// `[bindings]`: the key bindings.
     public var bindings = Bindings()
-    /// Non-fatal config problems found while parsing.
-    public var warnings: [ConfigWarning] = []
 
     public init() {}
 
@@ -99,14 +97,7 @@ public struct Config: Equatable {
             throw ConfigError("\(error)")
         }
         do {
-            let table = Table(root)
-            var config = try Config(table)
-            config.warnings = table.warningSink.warnings.map { warning in
-                var warning = warning
-                warning.line = warning.line ?? lineNumber(of: warning.path, in: toml)
-                return warning
-            }
-            return config
+            return try Config(Table(root))
         } catch let error as ConfigError {
             var error = error
             error.line = error.line ?? lineNumber(of: error.path, in: toml)
@@ -121,32 +112,13 @@ public struct Config: Equatable {
         workspaces = try t.int("workspaces") ?? workspaces
         guard workspaces >= 1 else { throw ConfigError(path: "workspaces", "must be at least 1") }
         if let assignments = try t.table("workspace-to-display") {
-            // `01` and `+1` name workspace 1 too, as they always have, with a warning. When several keys name one
-            // workspace, the last in the file wins, as it always has, and the others are ignored with a warning.
-            var winningKeys: [Int: String] = [:]
-            var keyCounts: [Int: Int] = [:]
             for key in assignments.keys {
-                guard let n = Int(key), (1...workspaces).contains(n) else {
+                guard let n = Int(key), String(n) == key, (1...workspaces).contains(n) else {
                     throw ConfigError(path: assignments.path(key), "'\(key)' is not a workspace number from 1 to \(workspaces)")
                 }
-                winningKeys[n] = key
-                keyCounts[n, default: 0] += 1
-            }
-            for key in assignments.keys {
-                let n = Int(key)!
                 let patterns = try assignments.stringOrStrings(key)!
                 guard !patterns.isEmpty, !patterns.contains("") else {
                     throw ConfigError(path: assignments.path(key), "a display pattern can't be empty")
-                }
-                guard winningKeys[n] == key else {
-                    assignments.warn(key, "ignored: workspace \(n) is set again by '\(winningKeys[n]!)'")
-                    continue
-                }
-                // While another key names the same workspace, renaming could repeat a key, which TOML rejects, so
-                // the fix waits until the ignored key is gone.
-                if String(n) != key {
-                    let fix = keyCounts[n] == 1 ? ConfigFix(replace: key, with: String(n)) : nil
-                    assignments.warn(key, "'\(key)' is workspace \(n); write it as '\(n)'", fix: fix)
                 }
                 workspaceDisplays[n] = patterns.map(MonitorPattern.init)
             }
@@ -184,9 +156,6 @@ public struct Config: Equatable {
         hooks = try t.table("hooks").map(Hooks.init) ?? hooks
         rules = try t.tables("rules")?.map(WindowRule.init) ?? []
         bindings = try t.table("bindings").map { try Bindings($0, mod: modifiers.mod) } ?? bindings
-        if t.isTable("mode") {
-            throw ConfigError(path: "mode", "binding modes are gone: put the keys of [mode.main] under [bindings]")
-        }
         try t.done()
     }
 }
@@ -318,18 +287,7 @@ public struct Borders: Equatable {
     init(_ t: Table) throws {
         enabled = try t.bool("enabled") ?? enabled
         width = try t.double("width") ?? width
-        if !width.isFinite {
-            let defaultWidth = Borders().width
-            let token = width.isNaN ? "nan" : "inf"
-            let replacement = width.sign == .minus ? "-\(token)" : token
-            width = defaultWidth
-            t.warn("width", "must be a finite number, 0 or more; using the default, \(configNumber(defaultWidth))",
-                   fix: ConfigFix(replace: replacement, with: configNumber(defaultWidth)))
-        } else if width < 0 {
-            // Older scuttle loaded a negative width as written, so it still does.
-            let written = configNumber(width)
-            t.warn("width", "should be 0 or more; still read as \(written)", fix: ConfigFix(replace: written, with: "0"))
-        }
+        guard width.isFinite, width >= 0 else { throw ConfigError(path: t.path("width"), "must be a finite number, 0 or more") }
         activeColor = try t.color("active-color") ?? activeColor
         inactiveColor = try t.color("inactive-color") ?? inactiveColor
         order = try t.choice("order") ?? order
@@ -349,12 +307,6 @@ public struct Borders: Equatable {
     public func decorates(bundleID: String?) -> Bool {
         !(bundleID.map(excludeApps.contains) ?? false)
     }
-}
-
-/// A number as a config would write it: `-2` rather than `-2.0`, so a fix's text also matches `-2` in the file.
-private func configNumber(_ value: Double) -> String {
-    if let integer = Int(exactly: value) { return String(integer) }
-    return String(value)
 }
 
 /// `follow-app-activation = true`, or a table for apps not to follow.

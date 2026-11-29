@@ -56,23 +56,18 @@ struct ConfigTests {
         #expect(try Config.parse("") == Config())
     }
 
-    @Test func `Warnings record nested paths and source lines`() throws {
-        let config = try Config.parse("[display.main.gaps]\ninner = -3\n")
-        #expect(config.warnings == [ConfigWarning(path: "display.main.gaps.inner",
-                                                "should be 0 or more; still read as -3", line: 2,
-                                                fix: ConfigFix(replace: "-3", with: "0"))])
+    @Test func `Errors record nested paths and source lines`() throws {
+        assertError("[display.main.gaps]\ninner = -3\n", path: "display.main.gaps.inner", line: 2, contains: "0 or more")
     }
 
-    @Test func `Warnings and errors count a CRLF line break as one line`() throws {
-        let config = try Config.parse("[gaps]\r\ninner = -1\r\n")
-        #expect(config.warnings.map(\.line) == [2])
+    @Test func `Errors count a CRLF line break as one line`() throws {
+        assertError("[gaps]\r\ninner = -1\r\n", path: "gaps.inner", line: 2, contains: "0 or more")
         assertError("[scrolling]\r\ncolumn-width = 1.5\r\n", path: "scrolling.column-width", line: 2, contains: "0.1 to 1")
         assertError("workspaces = 5\r\n\r\n[gaps]\r\nouter = 'wide'\r\n", path: "gaps.outer", line: 4, contains: "expected")
     }
 
-    @Test func `Warnings and errors find their line under a table header with a comment`() throws {
-        let config = try Config.parse("[gaps] # the spacing\ninner = -1\n")
-        #expect(config.warnings.map(\.line) == [2])
+    @Test func `Errors find their line under a table header with a comment`() throws {
+        assertError("[gaps] # the spacing\ninner = -1\n", path: "gaps.inner", line: 2, contains: "0 or more")
         assertError("[scrolling]   # the strip\ncolumn-width = 1.5\n", path: "scrolling.column-width", line: 2, contains: "0.1 to 1")
         assertError("[gaps]\ninner = 4\n[ scrolling ] # ]\ncolumn-width = 1.5\n", path: "scrolling.column-width", line: 4, contains: "0.1 to 1")
     }
@@ -83,16 +78,12 @@ struct ConfigTests {
         #expect(configLines("") == [""])
     }
 
-    @Test func `Warnings format suggestions and errors retain their location`() {
-        let fix = ConfigFix(replace: "old-key", with: "new-key")
-        #expect(ConfigWarning(path: "gaps.inner", "use the new key", line: 2, fix: fix).description ==
-                "line 2, gaps.inner: use the new key (suggestion: replace 'old-key' with 'new-key')")
+    @Test func `Errors retain their location`() {
         #expect(ConfigError(path: "gaps.inner", "expected an integer", line: 2).description ==
                 "line 2, gaps.inner: expected an integer")
     }
 
-    @Test func `Configs without warnings stay equal to their defaults`() throws {
-        #expect(try Config.parse(Config.defaultTOML).warnings == [])
+    @Test func `The shipped config is the defaults`() throws {
         #expect(try Config.parse(Config.defaultTOML) == Config.default)
     }
 
@@ -297,54 +288,13 @@ struct ConfigTests {
         assertError("block-native-fullscreen = 'yes'\n", path: "block-native-fullscreen", line: 1, contains: "true or false")
     }
 
-    @Test func `Negative sizes load as written, with warnings`() throws {
-        // Older scuttle loaded these values as written, so they still do; the warning suggests 0.
-        let inner = try Config.parse("[gaps]\ninner = -4\n")
-        #expect(inner.gaps.inner == -4)
-        #expect(inner.warnings == [ConfigWarning(path: "gaps.inner", "should be 0 or more; still read as -4", line: 2,
-                                                  fix: ConfigFix(replace: "-4", with: "0"))])
-
-        let innerTable = try Config.parse("[gaps]\ninner = { horizontal = -1 }\n")
-        #expect(innerTable.gaps.inner == -1)
-        #expect(innerTable.warnings == [ConfigWarning(path: "gaps.inner.horizontal", "should be 0 or more; still read as -1",
-                                                       line: 2, fix: ConfigFix(replace: "-1", with: "0"))])
-
-        let outer = try Config.parse("[gaps]\nouter = -8\n")
-        #expect(outer.gaps.outer == Sides(-8))
-        #expect(outer.warnings == [ConfigWarning(path: "gaps.outer", "should be 0 or more; still read as -8", line: 2,
-                                                  fix: ConfigFix(replace: "-8", with: "0"))])
-
-        let outerTable = try Config.parse("[gaps]\nouter = { top = 44, left = -8 }\n")
-        #expect(outerTable.gaps.outer == Sides(top: 44, bottom: 8, left: -8, right: 8))
-        #expect(outerTable.warnings == [ConfigWarning(path: "gaps.outer.left", "should be 0 or more; still read as -8",
-                                                       line: 2, fix: ConfigFix(replace: "-8", with: "0"))])
-
-        let display = try Config.parse("[display.main.gaps]\nouter = -8\n")
-        let patch = display.displays[0].gaps
-        #expect([patch.top, patch.bottom, patch.left, patch.right] == [-8, -8, -8, -8])
-        #expect(display.warnings == [ConfigWarning(path: "display.main.gaps.outer", "should be 0 or more; still read as -8",
-                                                   line: 2, fix: ConfigFix(replace: "-8", with: "0"))])
-
-
-        for (value, number) in [("-2", -2.0), ("-2.0", -2.0), ("-2.5", -2.5)] {
-            let config = try Config.parse("[borders]\nwidth = \(value)\n")
-            let written = number == -2.5 ? "-2.5" : "-2"
-            #expect(config.borders.width == number)
-            #expect(config.warnings == [ConfigWarning(path: "borders.width", "should be 0 or more; still read as \(written)",
-                                                       line: 2, fix: ConfigFix(replace: written, with: "0"))])
-        }
-
-        // Suggestions describe replacement values for a person; they are not executable source edits.
-        for (value, replacement) in [("inf", "inf"), ("+inf", "inf"), ("-inf", "-inf"),
-                                     ("nan", "nan"), ("+nan", "nan"), ("-nan", "-nan")] {
-            let config = try Config.parse("[borders]\nwidth = \(value)\n")
-            #expect(config.borders.width == 4)
-            #expect(config.warnings == [ConfigWarning(
-                path: "borders.width",
-                "must be a finite number, 0 or more; using the default, 4",
-                line: 2,
-                fix: ConfigFix(replace: replacement, with: "4")
-            )])
+    @Test func `Negative or non-finite sizes are errors`() throws {
+        assertError("[gaps]\ninner = -4\n", path: "gaps.inner", line: 2, contains: "0 or more")
+        assertError("[gaps]\nouter = -8\n", path: "gaps.outer", line: 2, contains: "0 or more")
+        assertError("[gaps]\nouter = { top = 44, left = -8 }\n", path: "gaps.outer.left", line: 2, contains: "0 or more")
+        assertError("[display.main.gaps]\nouter = -8\n", path: "display.main.gaps.outer", line: 2, contains: "0 or more")
+        for value in ["-2", "-2.5", "inf", "-inf", "nan"] {
+            assertError("[borders]\nwidth = \(value)\n", path: "borders.width", line: 2, contains: "finite number, 0 or more")
         }
     }
 
@@ -444,7 +394,7 @@ struct ConfigTests {
                                                                          excludeApps: ["com.github.wez.wezterm", "com.mitchellh.ghostty"]))
         #expect(main[KeyCombo(modifiers: .ctrl, key: "j")] == KeyBinding(["focus down", "balance-sizes"]))
         #expect(main[KeyCombo(modifiers: .ctrl, key: "k")] == KeyBinding(["focus up"]))
-        assertError("[mode.main]\nalt-a = 'workspace 1'\n", path: "mode", line: 1, contains: "put the keys of [mode.main] under [bindings]")
+        assertError("[mode.main]\nalt-a = 'workspace 1'\n", path: "mode", line: 1, contains: "unknown key")
     }
 
     @Test func `Binding exclusions`() {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The config is read strictly, and the forms older versions accepted are errors now instead of warnings. `[gaps] inner` must be a number, not `{ horizontal, vertical }`. Gaps and `[borders] width` must be 0 or more, and the width must be a finite number. `[workspace-to-display]` keys are plain numbers: `1`, not `01` or `+1`. With no warnings left, the menu bar no longer has a "Config warning" item. `scuttle doctor` still warns about missing bindings and `[workspace.N]` tables past the last workspace.
+
 ## 0.10
 
 - A new Safari window no longer covers part of the column on its right. Safari tells macOS how narrow its windows go only once another app is active, so in 0.9 its column was laid out too narrow until then. A window that refuses a size, and whose limits macOS does not have yet, is now asked once more for a smaller size at once: if it comes back the same, that is its minimum, and its neighbours make room right away.

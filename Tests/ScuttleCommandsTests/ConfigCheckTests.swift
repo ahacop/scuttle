@@ -18,12 +18,6 @@ struct ConfigCheckTests {
         #expect(findings[0].message.contains("[bindings]"))
     }
 
-    @Test func `Parser warnings are findings first`() {
-        var config = Config()
-        config.warnings = [ConfigWarning(path: "gaps.inner", "use the new key", line: 2)]
-        #expect(checkConfig(config).first == .init(level: .warning, message: "line 2, gaps.inner: use the new key"))
-    }
-
     @Test func `Workspace table past the last workspace is a warning`() throws {
         let findings = try check("workspaces = 3\n[bindings]\nalt-h = 'focus left'\n[workspace.3]\ntiling = false\n[workspace.7]\ntiling = false\n[workspace.4]\ntiling = false")
         #expect(findings == [

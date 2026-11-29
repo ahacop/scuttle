@@ -33,26 +33,13 @@ public struct Gaps: Equatable {
 
 /// A `[gaps]` table as written: `inner = 8`, `outer = 8` or `outer = { top = 44, left = 8 }`. A value left out
 /// is nil and keeps whatever it is applied to.
-///
-/// `inner` was once two gaps, `{ horizontal = 8, vertical = 6 }`, the second between windows stacked in a
-/// column. A column holds one window now, so that form still loads: `horizontal` is the gap and `vertical`
-/// warns that it does nothing.
 public struct GapsPatch: Equatable {
     public var inner, top, bottom, left, right: Int?
 
     public init() {}
 
     init(_ t: Table) throws {
-        if t.isTable("inner") {
-            let table = try t.table("inner")!
-            inner = try Self.points(table, "horizontal")
-            if try table.int("vertical") != nil {
-                table.warn("vertical", "ignored: a column is one window, as tall as the display, so no gap is this one")
-            }
-            try table.done()
-        } else {
-            inner = try Self.points(t, "inner")
-        }
+        inner = try Self.points(t, "inner")
         if t.isTable("outer") {
             let outer = try t.table("outer")!
             top = try Self.points(outer, "top")
@@ -66,12 +53,10 @@ public struct GapsPatch: Equatable {
         try t.done()
     }
 
-    /// A gap in points. A negative gap warns but loads as written, as it did in older scuttle.
+    /// A gap in points, 0 or more.
     private static func points(_ t: Table, _ key: String) throws -> Int? {
         guard let value = try t.int(key) else { return nil }
-        if value < 0 {
-            t.warn(key, "should be 0 or more; still read as \(value)", fix: ConfigFix(replace: String(value), with: "0"))
-        }
+        guard value >= 0 else { throw ConfigError(path: t.path(key), "must be 0 or more") }
         return value
     }
 }

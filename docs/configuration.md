@@ -145,7 +145,7 @@ by hovering over it. Click it to scroll it into view.
 
 </div>
 
-Gaps should be 0 or more. A negative gap is used as written, with a warning.
+Gaps are 0 or more.
 
 ## Desktop setup on macOS 26
 
@@ -184,9 +184,8 @@ Which display each workspace belongs to. Keys are workspace numbers from 1 to
   `scuttle list-displays`.
 
 A list of patterns is tried in order. Workspaces that aren't listed, or whose
-display isn't connected, are on the main display. Keys like `01` or `+1` are
-read as 1, with a warning. If two keys name the same workspace, the last one is
-used.
+display isn't connected, are on the main display. Keys are plain workspace
+numbers: `1`, not `01` or `+1`.
 
 ```toml
 [workspace-to-display]
@@ -241,7 +240,7 @@ The focused window is marked by a border in a different color.
 | Key | Default | |
 |---|---|---|
 | `enabled` | `true` | |
-| `width` | `4` | Points. Can be fractional. A negative width is used as written, with a warning. `inf` and `nan` are replaced with the default. |
+| `width` | `4` | Points, 0 or more. Can be fractional. |
 | `active-color` | `'#e1e3e4'` | The focused window's border. `'#rrggbb'` or `'#rrggbbaa'`. |
 | `inactive-color` | `'#494d64'` | Every other window's border. |
 | `order` | `'below'` | `'below'`: the border is drawn behind the window. `'above'`: it is drawn over the window, and clicks pass through it. |
