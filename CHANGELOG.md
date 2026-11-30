@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16
 
 - A window coming back from macOS full screen, such as a browser leaving a full-screen video, goes back where its column was, between the same neighbours and at the same width. Before, it came back as a new column at the default width, right of the focused one.
 
