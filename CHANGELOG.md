@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A window coming back from macOS full screen, such as a browser leaving a full-screen video, goes back where its column was, between the same neighbours and at the same width. Before, it came back as a new column at the default width, right of the focused one.
+
 ## 0.15
 
 - `[scrolling] center-focused-column` chooses where focusing a column scrolls the strip, as niri's option of the same name. `'never'`, the default, scrolls just far enough to show it, as before. `'always'` puts the focused column in the middle of the display, the first and last too. `'on-overflow'` centers a column that doesn't fit on the display beside its neighbour on the side focus came from, and otherwise scrolls just far enough; like niri, it can center the first or last column, leaving empty space beside it. `'on-overflow-stop-at-ends'` does the same but never scrolls past either end of the strip.

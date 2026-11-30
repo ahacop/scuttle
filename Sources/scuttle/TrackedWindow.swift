@@ -50,9 +50,20 @@ struct TrackedWindow {
     var wasHeldAsTab = false
     /// When scuttle last asked the window to leave native full screen. See NativeFullscreen.swift.
     var askedToLeaveFullscreen: Date?
+    /// The column the window gave up when it last left its workspace for none, to go back to if it went to native
+    /// full screen. See NativeFullscreen.swift.
+    var formerColumn: FormerColumn?
     var frameRecovery = FrameRecovery()
 
     init(_ stage: Stage = .unclassified) {
         self.stage = stage
     }
+}
+
+/// Where a window's column was before it left its workspace, and whether it has been on a native full-screen Space
+/// since.
+struct FormerColumn {
+    var space: SpaceID
+    var place: ColumnPlace
+    var wentFullscreen: Bool
 }

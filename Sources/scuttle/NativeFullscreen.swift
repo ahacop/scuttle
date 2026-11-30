@@ -10,6 +10,10 @@ import ScuttlePrivate
 // With `block-native-fullscreen = true`, windows are kept out of native full screen instead, so every window lives
 // on a scuttle workspace: scuttle asks the window to leave through Accessibility, keeps its column meanwhile, and
 // once it is back on its workspace shows it with scuttle's own `fullscreen`.
+//
+// Not blocked, a window back from native full screen goes back into the column it left, at its width, between the
+// neighbours it had, rather than into a new column beside the focused one: `noteColumnLeft` remembers the column
+// and `returnToFormerColumn` puts it back.
 
 extension Coordinator {
     /// Whether the Space is one of macOS's full-screen Spaces rather than a desktop.
@@ -78,5 +82,24 @@ extension Coordinator {
                 if $0.fullscreen != id { $0.toggleFullscreen() }
             }
         }
+    }
+
+    /// Called by `track` as a window gives up its column with no workspace to go to: remembers where the column
+    /// was, so a window that went to native full screen comes back to it.
+    func noteColumnLeft(_ window: Window, in key: SpaceID) {
+        tracked[window.id]?.formerColumn = workspaces[key]?.place(of: window.id).map {
+            FormerColumn(space: key, place: $0, wentFullscreen: isNativeFullscreenSpace(window.spaceID))
+        }
+    }
+
+    /// Called by `track` as a window gets a column again: puts a window back from native full screen into the
+    /// place its column had, if it is back on that workspace. False when it gets a new column as any window does.
+    /// The column is forgotten either way.
+    func returnToFormerColumn(_ id: WindowID, in key: SpaceID) -> Bool {
+        guard let former = tracked[id]?.formerColumn else { return false }
+        tracked[id]?.formerColumn = nil
+        guard former.wentFullscreen, former.space == key else { return false }
+        edit(key) { $0.insert(id, at: former.place) }
+        return true
     }
 }

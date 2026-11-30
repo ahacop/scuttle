@@ -116,6 +116,23 @@ struct WindowTrackingTests {
         #expect(owner.workspaces[10]?.fullscreen == nil, "back as a column, not in scuttle's fullscreen")
     }
 
+    @Test func windowBackFromNativeFullScreenGoesBackToItsColumnAtItsWidth() throws {
+        let (owner, original) = fixture()
+        owner.edit(10) { $0.focus(original.id); _ = $0.switchPresetColumnWidth() }
+        let width = try #require(owner.workspaces[10]?.column(of: original.id)?.width)
+        var window = original
+        window.spaceID = fullscreenSpace
+        owner.track(window)
+        #expect(owner.workspaces[10]?.windows == [sibling])
+
+        window.spaceID = 10
+        owner.track(window)
+        #expect(owner.workspaces[10]?.windows == [window.id, sibling], "left of its neighbour, where it was")
+        #expect(owner.workspaces[10]?.column(of: window.id)?.width == width)
+        #expect(owner.workspaces[10]?.focused == window.id)
+        #expect(owner.tracked[window.id]?.formerColumn == nil)
+    }
+
     @Test func onlyASwitchToOrFromAFullScreenSpaceSlides() {
         let (owner, _) = fixture()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }

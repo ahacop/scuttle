@@ -386,6 +386,7 @@ final class Coordinator {
             return
         }
         guard stage.isFloating == false else { return }
+        if isNativeFullscreenSpace(window.spaceID) { tracked[id]?.formerColumn?.wentFullscreen = true }
         let old = stage.space
         if let old, window.isMinimized || !window.isOrderedIn, takeOverTile(of: id, in: old) {
             tracked[id]?.stage = .untiled
@@ -394,10 +395,13 @@ final class Coordinator {
         if case .heldAsTab = stage { return }
         let new = window.isNormal ? key(of: window) : nil
         guard old != new else { return }
-        if let old { edit(old) { $0.remove(id) } }
+        if let old {
+            if new == nil { noteColumnLeft(window, in: old) }
+            edit(old) { $0.remove(id) }
+        }
         // A window coming from another Space's workspace is moving, not switching tabs: tabs share a Space.
         if let new, old == nil, holdAsTab(window, in: new) { return }
-        if let new { edit(new) { $0.insert(id) } }
+        if let new, !returnToFormerColumn(id, in: new) { edit(new) { $0.insert(id) } }
         tracked[id]?.stage = new.map { .tiled($0) } ?? .untiled
     }
 

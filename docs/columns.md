@@ -54,8 +54,9 @@ A column's width can also be changed by dragging the left or right edge of its
 window.
 
 In macOS full screen, a window is moved to a Space of its own, outside every
-workspace. scuttle leaves it there: its column is closed, and it gets a new
-column, right of the focused one, when it leaves full screen. Set
+workspace. scuttle leaves it there: its column is closed, and when the window
+leaves full screen it goes back where its column was, between the same
+neighbours and at the same width. Set
 `block-native-fullscreen = true` to keep windows on their workspaces: a window
 put in macOS full screen is then put back in its column and shown with
 `fullscreen` instead.
