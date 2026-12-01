@@ -90,6 +90,8 @@ struct SchemaTests {
         [display.main]
         fullscreen-width = 0.6
         lone-window-width = 0.5
+        scrolling.column-width = 1
+        scrolling.preset-column-widths = [0.66667, 1]
         gaps.inner = 2
         gaps.outer.top = 30
         gaps.outer.bottom = 0
@@ -99,6 +101,8 @@ struct SchemaTests {
         [display.secondary]
         fullscreen-width = 0.5
         lone-window-width = 0.4
+        scrolling.column-width = 1
+        scrolling.preset-column-widths = [0.66667, 1]
         gaps.inner = 1
         gaps.outer = 8
 

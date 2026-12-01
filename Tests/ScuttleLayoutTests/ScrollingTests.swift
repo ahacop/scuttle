@@ -301,11 +301,39 @@ struct ColumnWidthTests {
         #expect(width(ws, 2) == 333)
     }
 
-    @Test func `A column opened full width restores to the default width`() {
-        var ws = strip(2, width: 1)
-        ws.settings.columnWidth = 0.5
+    @Test func `A column widened to full width restores to the default width`() {
+        var ws = strip(2)
+        _ = ws.resizeColumn(by: 1000)
         ws.toggleMaximizedColumn()
         #expect(width(ws, 2) == 500)
+    }
+
+    @Test func `Where new columns open full width, maximize restores the widest narrower preset`() {
+        var ws = strip(2, width: 1)
+        ws.settings.presetColumnWidths = [0.5, 0.75, 1]
+        #expect(ws.toggleMaximizedColumn() == true)
+        #expect(width(ws, 2) == 750)
+        ws.toggleMaximizedColumn()
+        #expect(width(ws, 2) == 1000)
+        ws.settings.presetColumnWidths = [1]
+        ws.toggleMaximizedColumn()
+        ws.toggleMaximizedColumn()
+        #expect(width(ws, 2) == 1000, "with nothing narrower it stays")
+    }
+
+    @Test func `Columns at the default width take a new default, others keep theirs`() {
+        var ws = strip(3)
+        ws.focus(2)
+        ws.switchPresetColumnWidth()
+        ws.focus(3)
+        ws.toggleMaximizedColumn()
+        ws.settings.columnWidth = 0.4
+        #expect(width(ws, 1) == 400, "as on another display")
+        #expect(width(ws, 2) == 667, "a width of its own stays")
+        ws.toggleMaximizedColumn()
+        #expect(width(ws, 3) == 400, "a maximized column goes back to the new default")
+        ws.settings.columnWidth = 1
+        #expect(width(ws, 1) == 1000, "as on a display whose columns open full width")
     }
 
     @Test func `Maximizing a lone column fills the screen`() {

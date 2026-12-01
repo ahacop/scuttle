@@ -39,6 +39,15 @@ column-width = 0.5
 preset-column-widths = [0.33333, 0.5, 0.66667]
 ```
 
+Both can be set per display, so that on a laptop screen new columns open wider
+than on a large display:
+
+```toml
+[display.built-in.scrolling]
+column-width = 1
+preset-column-widths = [0.66667, 1]
+```
+
 ## Column widths
 
 Each column has its own width, as a share of the display.
@@ -46,7 +55,7 @@ Each column has its own width, as a share of the display.
 | Command | Key | |
 |---|---|---|
 | `switch-preset-column-width` | <kbd>Alt-R</kbd> | Set the column to the next width in `preset-column-widths` that is wider than its current width. After the widest, the narrowest is next. |
-| `maximize-column` | <kbd>Alt-F</kbd> | Make the column as wide as the display. Run it again to restore the previous width. The other columns stay in the strip. |
+| `maximize-column` | <kbd>Alt-F</kbd> | Make the column as wide as the display. Run it again to restore the previous width. A column that was never narrower goes to `column-width`, or where that is `1`, to the widest narrower preset. The other columns stay in the strip. |
 | `resize width +n` / `-n` | <kbd>Alt-=</kbd> <kbd>Alt--</kbd> | Make the column n points wider or narrower. The default bindings use 50. |
 | `fullscreen` | <kbd>Alt-Shift-F</kbd> | Show the window over the whole workspace. The columns keep their widths. |
 

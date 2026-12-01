@@ -130,8 +130,8 @@ by hovering over it. Click it to scroll it into view.
 
 | Key | Default | |
 |---|---|---|
-| `column-width` | `0.5` | The width of a new column, as a share of the display inside the outer gaps. From `0.1` to `1`. |
-| `preset-column-widths` | `[0.33333, 0.5, 0.66667]` | The widths used by `switch-preset-column-width`, as shares of the display. Each from `0.1` to `1`. |
+| `column-width` | `0.5` | The width of a new column, as a share of the display inside the outer gaps. From `0.1` to `1`. Can be set per display in [`[display.<pattern>.scrolling]`](#displaypattern). |
+| `preset-column-widths` | `[0.33333, 0.5, 0.66667]` | The widths used by `switch-preset-column-width`, as shares of the display. Each from `0.1` to `1`. Can be set per display in [`[display.<pattern>.scrolling]`](#displaypattern). |
 | `center-focused-column` | `'never'` | Where a focused column is scrolled to, as niri's option of the same name. `'never'`: just far enough to show all of it. `'always'`: to the middle of the display, the first and last columns too, which leaves the display's edge empty beside them. `'on-overflow'`: to the middle when it doesn't fit on the display beside its neighbour on the side focus came from, else just far enough. A centered first or last column leaves empty space beside it, as in niri. `'on-overflow-stop-at-ends'`: the same, but the strip doesn't scroll past either end, so a first or last column stops at the display's edge. A column wider than the display is always centered. |
 
 </div>
@@ -188,8 +188,9 @@ docking.
 
 ## `[display.<pattern>]`
 
-Settings for one display: `gaps`, `fullscreen-width` and
-`lone-window-width`. The patterns are the same as in
+Settings for one display: `gaps`, `fullscreen-width`,
+`lone-window-width`, and `column-width` and `preset-column-widths` under
+`scrolling`. The patterns are the same as in
 [`[workspace-to-display]`](#workspace-to-display). A name pattern takes
 priority over `main` and `secondary`, and a longer name over a shorter one. A
 width set in [`[workspace.<number>]`](#workspacenumber) or
@@ -203,7 +204,15 @@ gaps.outer.top = 44
 [display.'DELL U3421WE']   # an ultrawide
 fullscreen-width = 0.55
 # lone-window-width = 0.75  # lone windows only; fullscreen stays at 0.55
+
+[display.built-in.scrolling]   # the laptop screen
+column-width = 1               # new columns fill it
+preset-column-widths = [0.66667, 1]
 ```
+
+When a workspace moves to a display with another `column-width`, as when a
+display is disconnected, its columns that have the old default width take the
+new one. Columns given a width of their own keep it.
 
 ## `[borders]`
 
@@ -549,6 +558,9 @@ outer = 8                       # or { top = 8, bottom = 8, left = 8, right = 8 
 # [display.'DELL U3421WE']
 # fullscreen-width = 0.55       # on an ultrawide, a fullscreen or lone window is about half the width
 # lone-window-width = 0.75      # lone windows only; if omitted, fullscreen-width is used
+# [display.built-in.scrolling]  # on the laptop screen
+# column-width = 1              # new columns fill it
+# preset-column-widths = [0.66667, 1]
 
 [borders]
 enabled = true

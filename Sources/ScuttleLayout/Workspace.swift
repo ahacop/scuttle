@@ -44,7 +44,22 @@ public struct Workspace: Equatable, Sendable {
     }
 
     public var frame: Frame
-    public var settings: Settings
+    /// A new default column width, as on another display or after a config reload, is taken by the columns that
+    /// had the old one: those were never given a width of their own.
+    public var settings: Settings {
+        didSet {
+            let old = oldValue.columnWidth
+            guard abs(settings.columnWidth - old) > 1e-9 else { return }
+            for i in columns.indices {
+                if abs(columns[i].width - old) < 1e-9 {
+                    columns[i].width = settings.columnWidth
+                    columns[i].widthBeforeMaximize = nil
+                } else if let before = columns[i].widthBeforeMaximize, abs(before - old) < 1e-9 {
+                    columns[i].widthBeforeMaximize = settings.columnWidth
+                }
+            }
+        }
+    }
     public var bounds: CGRect { frame.bounds }
     public var gaps: Gaps { frame.gaps }
     var walls: Set<Side> { frame.walls }

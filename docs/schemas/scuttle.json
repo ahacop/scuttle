@@ -121,6 +121,20 @@
         "additionalProperties": false,
         "properties": {
           "gaps": { "$ref": "#/definitions/gaps" },
+          "scrolling": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Column widths on this display, over [scrolling].",
+            "properties": {
+              "column-width": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "A new column's width on this display, as a share of it." },
+              "preset-column-widths": {
+                "type": "array",
+                "items": { "type": "number", "minimum": 0.1, "maximum": 1 },
+                "minItems": 1,
+                "description": "The column widths switch-preset-column-width steps through on this display."
+              }
+            }
+          },
           "fullscreen-width": { "type": "number", "minimum": 0.1, "maximum": 1, "default": 1, "description": "The share of the width a fullscreen window takes on this display. Lone windows use it unless lone-window-width is set." },
           "lone-window-width": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "A lone window's centred share on this display, over the top-level value. Workspace tables override it. If unset everywhere, uses the resolved fullscreen-width." }
         }

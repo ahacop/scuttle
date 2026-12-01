@@ -163,6 +163,33 @@ struct ConfigTests {
         assertError("[workspace.2.display.'']\ntiling = true\n", path: "workspace.2.display", line: 1, contains: "can't be empty")
     }
 
+    @Test func `Column widths per display`() throws {
+        let config = try Config.parse("""
+        [scrolling]
+        column-width = 0.5
+        [display.built-in.scrolling]
+        column-width = 1
+        preset-column-widths = [1, 0.66667]
+        [display.main.scrolling]
+        column-width = 0.4
+        """)
+        let laptop = Monitor(name: "Built-in Retina Display", isMain: true, count: 2)
+        let dell = Monitor(name: "DELL U3421WE", isMain: false, count: 2)
+        #expect(config.layout(forWorkspace: 1).columnWidth == 0.5, "without a display, [scrolling]'s")
+        #expect(config.layout(forWorkspace: 1, on: dell).columnWidth == 0.5)
+        #expect(config.layout(forWorkspace: 1, on: dell).presetColumnWidths == [0.33333, 0.5, 0.66667])
+        let built = config.layout(forWorkspace: 2, on: laptop)
+        #expect(built.columnWidth == 1, "a name wins over main")
+        #expect(built.presetColumnWidths == [0.66667, 1], "sorted narrowest first")
+        #expect(config.layout(forWorkspace: nil, on: Monitor(name: "LG", isMain: true, count: 1)).columnWidth == 0.4)
+        assertError("[display.main.scrolling]\ncolumn-width = 2\n", path: "display.main.scrolling.column-width",
+                    line: 2, contains: "0.1 to 1")
+        assertError("[display.main.scrolling]\npreset-column-widths = []\n",
+                    path: "display.main.scrolling.preset-column-widths", line: 2, contains: "at least one")
+        assertError("[display.main.scrolling]\ncenter-focused-column = 'always'\n",
+                    path: "display.main.scrolling.center-focused-column", line: 2, contains: "unknown key")
+    }
+
     @Test func `Fullscreen width`() throws {
         #expect(try Config.parse("").layout(forWorkspace: 1).fullscreenWidth == 1)
         #expect(try Config.parse("fullscreen-width = 1\n").fullscreenWidth == 1, "an integer 1 is a number too")

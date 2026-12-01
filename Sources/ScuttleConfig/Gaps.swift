@@ -113,11 +113,14 @@ public struct DisplayOverride: Equatable {
     public var fullscreenWidth: Double?
     /// A lone window's share on these displays, nil to continue the cascade.
     public var loneWindowWidth: Double?
+    /// `[display.<pattern>.scrolling]`: column widths on these displays.
+    public var scrolling = ScrollingPatch()
 
     init(_ pattern: String, _ t: Table) throws {
         guard !pattern.isEmpty else { throw ConfigError(path: t.path, "a display pattern can't be empty") }
         self.pattern = MonitorPattern(pattern)
         gaps = try t.table("gaps").map(GapsPatch.init) ?? gaps
+        scrolling = try t.table("scrolling").map(ScrollingPatch.init) ?? scrolling
         fullscreenWidth = try t.windowWidth("fullscreen-width")
         loneWindowWidth = try t.windowWidth("lone-window-width")
         if try t.int("workspaces") != nil {

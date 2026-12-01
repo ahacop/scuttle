@@ -51,6 +51,9 @@ extension Config {
     # [display.'DELL U3421WE']
     # fullscreen-width = 0.55       # on an ultrawide, a fullscreen or lone window is about half the width
     # lone-window-width = 0.75      # lone windows only; if omitted, fullscreen-width is used
+    # [display.built-in.scrolling]  # on the laptop screen
+    # column-width = 1              # new columns fill it
+    # preset-column-widths = [0.66667, 1]
 
     [borders]
     enabled = true

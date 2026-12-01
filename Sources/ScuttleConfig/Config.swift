@@ -227,8 +227,23 @@ extension Config {
         WorkspaceLayout(tiling: settings(forWorkspace: number, on: monitor).tiling,
                         fullscreenWidth: fullscreenWidth(forWorkspace: number, on: monitor),
                         loneWindowWidth: loneWindowWidth(forWorkspace: number, on: monitor),
-                        columnWidth: scrolling.columnWidth, presetColumnWidths: scrolling.presetColumnWidths,
+                        columnWidth: columnWidth(on: monitor), presetColumnWidths: presetColumnWidths(on: monitor),
                         centerFocusedColumn: scrolling.centerFocusedColumn)
+    }
+
+    /// A new column's width on `monitor`: the most specific matching `[display.<pattern>.scrolling]`'s, else
+    /// `[scrolling]`'s.
+    private func columnWidth(on monitor: Monitor?) -> Double {
+        guard let monitor else { return scrolling.columnWidth }
+        return overrides(for: monitor).last { $0.scrolling.columnWidth != nil }?.scrolling.columnWidth
+            ?? scrolling.columnWidth
+    }
+
+    /// The preset widths on `monitor`, resolved as `columnWidth(on:)`.
+    private func presetColumnWidths(on monitor: Monitor?) -> [Double] {
+        guard let monitor else { return scrolling.presetColumnWidths }
+        return overrides(for: monitor).last { $0.scrolling.presetColumnWidths != nil }?.scrolling.presetColumnWidths
+            ?? scrolling.presetColumnWidths
     }
 
     /// The settings of the workspace with this number, the top-level ones for an unnumbered workspace. On
@@ -298,15 +313,36 @@ public struct Scrolling: Equatable {
 
     init(_ t: Table) throws {
         columnWidth = try t.windowWidth("column-width") ?? columnWidth
-        if let presets: [Double] = try t.doubles("preset-column-widths") {
-            guard !presets.isEmpty else { throw ConfigError(path: t.path("preset-column-widths"), "needs at least one width") }
-            guard presets.allSatisfy({ (0.1...1).contains($0) }) else {
-                throw ConfigError(path: t.path("preset-column-widths"), "every width must be 0.1 to 1")
-            }
-            presetColumnWidths = presets.sorted()
-        }
+        presetColumnWidths = try t.presetColumnWidths() ?? presetColumnWidths
         centerFocusedColumn = try t.choice("center-focused-column") ?? centerFocusedColumn
         try t.done()
+    }
+}
+
+/// `[display.<pattern>.scrolling]`: the column widths on the displays a pattern matches, nil for the
+/// top-level `[scrolling]` value.
+public struct ScrollingPatch: Equatable {
+    public var columnWidth: Double?
+    public var presetColumnWidths: [Double]?
+
+    public init() {}
+
+    init(_ t: Table) throws {
+        columnWidth = try t.windowWidth("column-width")
+        presetColumnWidths = try t.presetColumnWidths()
+        try t.done()
+    }
+}
+
+extension Table {
+    /// `preset-column-widths`, sorted narrowest first.
+    func presetColumnWidths() throws -> [Double]? {
+        guard let presets: [Double] = try doubles("preset-column-widths") else { return nil }
+        guard !presets.isEmpty else { throw ConfigError(path: path("preset-column-widths"), "needs at least one width") }
+        guard presets.allSatisfy({ (0.1...1).contains($0) }) else {
+            throw ConfigError(path: path("preset-column-widths"), "every width must be 0.1 to 1")
+        }
+        return presets.sorted()
     }
 }
 

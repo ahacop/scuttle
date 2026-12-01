@@ -209,9 +209,14 @@ extension Workspace {
             if current >= 1 - 1e-9 { reveal(focused); return true }
         }
         if current >= 1 - 1e-9 {
-            let restored = columns[column].widthBeforeMaximize ?? columnWidth
+            // Without a narrower width to go back to, as for a new column where the default is the whole width,
+            // the widest preset narrower than that.
+            let narrower = { (width: Double) in width < 1 - 1e-9 ? width : nil }
+            let restored = columns[column].widthBeforeMaximize.flatMap(narrower) ?? narrower(columnWidth)
+                ?? presetColumnWidths.last { $0 < 1 - 1e-9 }
             columns[column].widthBeforeMaximize = nil
-            setWidth(ofColumn: column, restored < 1 - 1e-9 ? restored : columnWidth)
+            guard let restored else { reveal(focused); return true }
+            setWidth(ofColumn: column, restored)
         } else {
             columns[column].widthBeforeMaximize = current
             setWidth(ofColumn: column, 1)
