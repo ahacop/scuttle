@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19
 
 - Windows keep their columns, widths and places when the Mac wakes. Waking, macOS swaps the displays out and back, with a moment between when there are none, and scuttle took every window out of its column then: they came back as new columns at the default width, so a full-width window was narrowed.
 
