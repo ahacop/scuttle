@@ -116,6 +116,40 @@ struct WindowTrackingTests {
         #expect(owner.workspaces[10]?.fullscreen == nil, "back as a column, not in scuttle's fullscreen")
     }
 
+    /// Waking, macOS can swap the displays out and back with a moment between when there are none, every Space on
+    /// no display. The windows keep their columns, in their places and at their widths.
+    @Test func windowsKeepTheirColumnsWhileNoDisplayShowsTheirSpace() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let display = Display(uuid: "test", id: 0, frame: bounds, visibleArea: bounds,
+                              isMain: true, spaces: [.desktop(10)], currentSpaceID: 10)
+        nonisolated(unsafe) var shown = [display]
+        let displays = DisplayModel(readSnapshot: { shown })
+        displays.reconcile()
+        let owner = Coordinator(displays: displays, config: Config(), applier: FrameApplier())
+        let window = Window(identity: .init(id: 900_079, pid: -1, firstSeen: .distantPast),
+                            appName: "Editor", bundleID: "com.example.editor", spaceID: 10,
+                            isOrderedIn: true, isDocument: true, isVisible: true)
+        var workspace = Workspace(bounds: bounds)
+        workspace.insert(sibling)
+        workspace.insert(window.id)
+        workspace.focus(window.id)
+        _ = workspace.toggleMaximizedColumn()
+        owner.workspaces[10] = workspace
+        owner.tracked[window.id] = TrackedWindow(.tiled(10))
+        owner.tracked[sibling] = TrackedWindow(.tiled(10))
+
+        shown = []
+        displays.reconcile()
+        owner.track(window)
+        #expect(owner.tiledSpace(of: window.id) == 10)
+
+        shown = [display]
+        displays.reconcile()
+        owner.track(window)
+        #expect(owner.workspaces[10]?.windows == [sibling, window.id])
+        #expect(owner.workspaces[10]?.column(of: window.id)?.width == 1)
+    }
+
     @Test func windowBackFromNativeFullScreenGoesBackToItsColumnAtItsWidth() throws {
         let (owner, original) = fixture()
         owner.edit(10) { $0.focus(original.id); _ = $0.switchPresetColumnWidth() }

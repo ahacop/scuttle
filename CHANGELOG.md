@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows keep their columns, widths and places when the Mac wakes. Waking, macOS swaps the displays out and back, with a moment between when there are none, and scuttle took every window out of its column then: they came back as new columns at the default width, so a full-width window was narrowed.
+
 ## 0.17
 
 - `[display.<pattern>.scrolling]` sets `column-width` and `preset-column-widths` for one display, so that new windows can open wider on a laptop screen than on a large display. For example, `[display.built-in.scrolling]` with `column-width = 1` and `preset-column-widths = [0.66667, 1]` makes new columns fill the laptop screen and lets `switch-preset-column-width` step between two thirds and the whole width there. When a workspace moves to a display with another `column-width`, as when a display is disconnected, or after a config reload changes it, the columns still at the old default width take the new one. Columns given a width of their own keep it.

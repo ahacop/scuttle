@@ -394,6 +394,10 @@ final class Coordinator {
         }
         if case .heldAsTab = stage { return }
         let new = window.isNormal ? key(of: window) : nil
+        // Waking, macOS can swap the displays out and back with a moment between when there are none. A window whose
+        // Space is on no display for now keeps its column, place and width, or it would come back as a new column.
+        if new == nil, let old, window.isNormal, displays.display(containingSpace: old) == nil,
+           window.spaceID.map({ displays.display(containingSpace: $0) == nil }) ?? true { return }
         guard old != new else { return }
         if let old {
             if new == nil { noteColumnLeft(window, in: old) }
