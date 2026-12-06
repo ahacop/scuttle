@@ -1,6 +1,20 @@
 import CoreGraphics
 
 extension Layout {
+    /// The layout with floating windows in front of every tile, at their frames, so `raises` puts each one back
+    /// above a tile that came up over it. Floating windows keep their on-screen order among themselves
+    /// (`current`, front to back): the user stacked them, so nothing is raised to change it.
+    public func stacking(floating: [WindowID: CGRect], current: [WindowID]) -> Layout {
+        guard !floating.isEmpty else { return self }
+        let position = Dictionary(current.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let floats = floating.keys.filter { frames[$0] == nil }
+            .sorted { (position[$0] ?? .max, $0.rawValue) < (position[$1] ?? .max, $1.rawValue) }
+        var layout = self
+        for id in floats { layout.frames[id] = floating[id] }
+        layout.order = floats + order
+        return layout
+    }
+
     /// Windows to raise, back to front, so overlapping windows (a fullscreen window and the columns behind it)
     /// stack as `order` says wherever that shows. `current` is the on-screen order, front to back. Empty when it already agrees;
     /// plain tiles never overlap.

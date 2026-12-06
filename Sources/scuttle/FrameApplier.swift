@@ -122,8 +122,9 @@ final class FrameApplier {
     /// `completion` runs on a background queue with the readback of every app touched, once written: it does
     /// not wait for the raises, which queue behind earlier passes' and can block on a hung app for seconds.
     /// `progress` gets each app's readback as soon as that app is done, also on a background queue, so a caller
-    /// that stops waiting for a hung app still has the others.
-    func apply(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID? = nil,
+    /// that stops waiting for a hung app still has the others. `floating`: floating windows to keep above the
+    /// tiles they overlap, at these frames; never written. `pids` has their owners too.
+    func apply(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID? = nil, floating: [WindowID: CGRect] = [:],
                progress: @escaping FrameScheduler.Completion = { _ in }, completion: @escaping ([FrameResult]) -> Void) {
         guard let permit = writes.permit else { completion([]); return }
         let jobs = layout.order.compactMap { id in
@@ -136,27 +137,33 @@ final class FrameApplier {
             // for a second.
             let unreadable = results.unreadable
             raiseIntoOrder(layout, pids: pids.filter { !unreadable.contains($0.key) }, front: front,
-                           pass: pass, permit: permit)
+                           floating: floating, pass: pass, permit: permit)
             completion(results)
         }
     }
 
     /// Raise overlapping windows into the layout's order if they are not, as `apply` does after writing. Skipped
     /// when a newer pass includes any of the layout's windows, or overview/cancellation interrupted it.
-    func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?) {
+    func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, floating: [WindowID: CGRect] = [:]) {
         guard let permit = writes.permit else { return }
-        raiseIntoOrder(layout, pids: pids, front: front, pass: passes.begin(layout.order), permit: permit)
+        raiseIntoOrder(layout, pids: pids, front: front, floating: floating, pass: passes.begin(layout.order), permit: permit)
     }
 
-    private func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, pass: LatestPasses.Pass, permit: FrameWrites.Permit) {
+    private func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, floating: [WindowID: CGRect],
+                                pass: LatestPasses.Pass, permit: FrameWrites.Permit) {
         raiseQueue.async { [passes] in
             // Columns side by side overlap nowhere and have no stacking to restore: nothing to ask or raise.
-            guard self.writes.allows(permit), passes.isLatest(pass, for: layout.order), layout.hasOverlaps else { return }
-            var ids = layout.raises(current: Self.onMain { onScreenOrder() })
+            guard self.writes.allows(permit), passes.isLatest(pass, for: layout.order),
+                  layout.stacking(floating: floating, current: []).hasOverlaps else { return }
+            let current = Self.onMain { onScreenOrder() }
+            var ids = layout.stacking(floating: floating, current: current).raises(current: current)
             guard !ids.isEmpty else { return }
             // Raising makes a window its app's key window, so the front window goes last when its app had another
-            // raised: it overlaps nothing (a column in view of a scrolling strip) and would lose focus otherwise.
-            if let front, ids.last != front, let pid = pids[front], ids.contains(where: { pids[$0] == pid }) {
+            // tile raised: it overlaps nothing (a column in view of a scrolling strip) and would lose focus
+            // otherwise. A floating window of its app stays above it: the front window is then not the app's
+            // focused one, as the caller keeps out floating windows of the app that has focus.
+            if let front, ids.last != front, let pid = pids[front],
+               ids.contains(where: { pids[$0] == pid && floating[$0] == nil }) {
                 ids = ids.filter { $0 != front } + [front]
             }
             if Self.raisingKeepsFocus(ids, front: front, pids: pids) { self.raise(ids, pids: pids, permit: permit) }

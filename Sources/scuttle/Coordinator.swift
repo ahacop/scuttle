@@ -178,6 +178,7 @@ final class Coordinator {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(20)) { [weak self] in
                 self?.syncFocus()
                 self?.flush()
+                self?.restackFloating()
             }
         }
         flush()
@@ -582,11 +583,12 @@ final class Coordinator {
         // front, the applier raises nothing of its app, which would take focus from it.
         let layout = workspace.layout().excluding(dragging)
         let front = workspace.focused == dragging ? nil : workspace.focused
-        let pids = Dictionary(uniqueKeysWithValues: layout.order.compactMap { id in model.windows[id].map { (id, $0.pid) } })
+        let floating = floatingFrames(on: key)
+        let pids = Dictionary(uniqueKeysWithValues: (layout.order + floating.keys).compactMap { id in model.windows[id].map { (id, $0.pid) } })
         let write = { [weak self] in
             guard let self, self.enabled, let permit = self.applier.permit else { return }
             applying[key, default: 0] += 1
-            applier.apply(layout, pids: pids, front: front) { [weak self] results in
+            applier.apply(layout, pids: pids, front: front, floating: floating) { [weak self] results in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     let remaining = self.applying[key, default: 0] - 1
@@ -605,9 +607,42 @@ final class Coordinator {
         }
         guard animates, motion == .glide else { return write() }
         // Stacking first, so a window coming to the front slides in on top.
-        applier.raiseIntoOrder(layout, pids: pids, front: front)
+        applier.raiseIntoOrder(layout, pids: pids, front: front, floating: floating)
         let starts = Dictionary(uniqueKeysWithValues: layout.order.compactMap { id in model.windows[id].map { (id, $0.frame) } })
         animator.animate(key, from: starts, to: layout.frames, pids: pids, then: write)
+    }
+
+    /// Floating windows on the Space that are kept above its tiles, at their frames: normal-level document windows
+    /// on screen, which a tile can cover once it is clicked or focused. Not those of the app that has focus: raising one
+    /// would make it that app's key window and take focus from the window the user just chose, and that app
+    /// stacks its own windows. Nor the one being dragged, which is in front already.
+    func floatingFrames(on key: SpaceID) -> [WindowID: CGRect] {
+        let focusedApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var frames: [WindowID: CGRect] = [:]
+        for (id, entry) in tracked where entry.stage == .floating && id != dragging {
+            guard let window = model.windows[id], window.spaceID == key, window.pid != focusedApp,
+                  window.level == 0, window.isDocument, window.isOrderedIn, window.isVisible, !window.isMinimized
+            else { continue }
+            frames[id] = window.frame
+        }
+        return frames
+    }
+
+    /// Raises floating windows that a tile came up over, on every visible workspace, once focus or stacking
+    /// changed: a click on a tile or Cmd-Tab brings the tile to the front without a layout pass. Nothing is
+    /// raised when the stacking is already right, so the reorders it causes end here.
+    private func restackFloating() {
+        guard enabled, !MissionControl.shared.active else { return }
+        for display in displays.displays {
+            let key = display.currentSpaceID
+            guard let workspace = workspaces[key] else { continue }
+            let floating = floatingFrames(on: key)
+            guard !floating.isEmpty else { continue }
+            let layout = workspace.layout().excluding(dragging)
+            let pids = Dictionary(uniqueKeysWithValues: (layout.order + floating.keys).compactMap { id in model.windows[id].map { (id, $0.pid) } })
+            applier.raiseIntoOrder(layout, pids: pids, front: workspace.focused == dragging ? nil : workspace.focused,
+                                   floating: floating)
+        }
     }
 
     /// Whether passes glide windows to their tiles.

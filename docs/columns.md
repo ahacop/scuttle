@@ -88,3 +88,10 @@ Use `layout floating` to take a window out of the strip. A floating window
 stays where you put it. Use `layout tiling` to put it back in a new column, or
 `layout floating tiling` (<kbd>Alt-V</kbd>) to switch between the two. Dialogs, sheets and panels
 are always floating.
+
+A floating window stays above the columns of its workspace. When you click or
+focus a column that it overlaps, scuttle raises the floating window again, so a
+window such as Finder's copy progress isn't lost behind it. Only the app you are
+using arranges its own windows: while Finder is in front, clicking one of its
+windows can still cover its copy progress window, which comes back on top when
+you switch to another app.
