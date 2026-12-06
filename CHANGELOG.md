@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20
 
 - Floating windows stay above the columns of their workspace. Before, clicking or focusing a column brought it up over any floating window it overlapped, so a window such as Finder's copy progress was lost behind it; now scuttle raises the floating window again. Floating windows of the app you are using are left for that app to arrange: while Finder is in front, clicking one of its windows can still cover its copy progress window, which comes back on top when you switch to another app.
 
