@@ -85,8 +85,9 @@ struct SpaceSwitcherTests {
         #expect(w.switcher.destination(on: "A") == 15)
         #expect(w.switcher.switching)
         #expect(w.settlements == ["A"])
-        w.now *= 10
+        w.now = 4_000_000_000 // within the time a movement may take to land
         w.switcher.poll()
+        #expect(w.switcher.switching)
         #expect(w.posts.count == 1)
         w.observe(15)
         #expect(!arrived)
@@ -94,6 +95,36 @@ struct SpaceSwitcherTests {
         #expect(w.switcher.destination(on: "A") == nil)
         #expect(w.settlements == ["A"])
         #expect(w.posts.count == 1)
+    }
+
+    @Test func movementThatNeverLeavesItsSpaceIsLostAndNoLongerBlocksSwitching() {
+        let w = World()
+        var arrived = false
+        _ = w.switcher.request(15, on: "A", landed: { arrived = true })
+        w.now = 2_500_000_000
+        w.switcher.poll()
+        _ = w.switcher.request(13, on: "A") // the user tries again, behind the movement macOS dropped
+        #expect(w.posts == ["A:1->4"])
+        w.now = 5_000_000_001
+        w.switcher.poll()
+        #expect(w.posts == ["A:1->4", "A:1->2"], "posted anew from where the display still is")
+        w.observe(13)
+        #expect(!arrived)
+        #expect(!w.switcher.switching)
+    }
+
+    @Test func lostMovementWithNoRequestLeftReleasesTheDisplay() {
+        let w = World()
+        _ = w.switcher.request(15, on: "A")
+        w.now = 2_500_000_000
+        w.switcher.poll() // the request is given up first
+        w.now = 5_000_000_001
+        w.switcher.poll()
+        #expect(!w.switcher.switching)
+        #expect(w.switcher.destination(on: "A") == nil)
+        #expect(w.settlements == ["A"])
+        _ = w.switcher.request(17, on: "A")
+        #expect(w.posts == ["A:1->4", "A:1->6"])
     }
 
     @Test func newRequestsAfterGiveUpCoalesceBehindUnresolvedNativeMovement() {

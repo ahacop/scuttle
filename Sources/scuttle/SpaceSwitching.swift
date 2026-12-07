@@ -25,7 +25,8 @@ func targetSpaceID(on display: Display) -> SpaceID {
 }
 
 // Native movement is not cancellable. Keep its ownership until WindowServer acknowledges the posted
-// destination, even after giving up the logical request. New requests only replace the queued target.
+// destination, even after giving up the logical request, or until it is clearly lost: the display never left the
+// Space it was posted from. New requests only replace the queued target.
 final class SpaceSwitcher {
     static let shared = SpaceSwitcher()
 
@@ -40,6 +41,8 @@ final class SpaceSwitcher {
     private struct Flight {
         var request: Request?
         var posted: SpaceID?
+        /// The Space the display was on when the movement was posted.
+        var postedFrom: SpaceID?
         var postedAt: UInt64 = 0
         var dockProcess: pid_t?
         /// When the slide that was posted is over, wherever it left the display.
@@ -62,6 +65,10 @@ final class SpaceSwitcher {
     // How long after its paced time a slide may take to land before it is taken to have fallen short. The Dock
     // lands a slide within a frame or two of its end; between the Spaces of a long one it is given 20 ms each.
     private let slideSettle: UInt64 = 500_000_000
+    // The Dock lands a movement within a frame or two. One that hasn't moved the display off the Space it was posted
+    // from in this long was dropped, as when an app took focus meanwhile: holding it for good wedged every later
+    // switch on that display. Late enough that a replay can't overshoot behind it.
+    private let lostTimeout: UInt64 = 5_000_000_000
 
     /// Starts and retargets logical requests; intermediate native steps do not announce new targets.
     var onTarget: ((DisplayID, SpaceID) -> Void)?
@@ -131,6 +138,7 @@ final class SpaceSwitcher {
         // each workspace in between flying past; macOS's own switch shows only the two. Further away is a cut.
         let seconds = abs(target - from) == 1 ? request.slide : 0
         flight.posted = spaces[target]
+        flight.postedFrom = current
         flight.postedAt = clock()
         flight.dockProcess = dockProcess()
         flight.slideOverAt = seconds > 0 ? flight.postedAt + UInt64(seconds * 1e9) + slideSettle : nil
@@ -159,12 +167,21 @@ final class SpaceSwitcher {
             if let posted = flight.posted, currentSpace(uuid) == posted {
                 flight.posted = nil
                 flights[uuid] = flight
+            } else if let posted = flight.posted, currentSpace(uuid) == flight.postedFrom,
+                      clock() - flight.postedAt > lostTimeout {
+                fputs("\(stamp()) switch: the move to Space \(posted) on display \(uuid) never left Space \(currentSpace(uuid)); taking it as lost\n", stderr)
+                flight.posted = nil
+                flight.postedFrom = nil
+                flight.slideOverAt = nil
+                flight.request?.slide = 0
+                flights[uuid] = flight
             } else if let posted = flight.posted, let over = flight.slideOverAt, clock() > over {
                 // Unlike a batch, a slide is over at a known time: every event of it has been posted, and the Dock
                 // has settled wherever they took it. Short of the destination, nothing native is outstanding, so
                 // the rest of the way is posted anew, without a slide.
                 fputs("\(stamp()) switch: the slide to Space \(posted) on display \(uuid) stopped on Space \(currentSpace(uuid))\n", stderr)
                 flight.posted = nil
+                flight.postedFrom = nil
                 flight.slideOverAt = nil
                 flight.request?.slide = 0
                 flights[uuid] = flight
