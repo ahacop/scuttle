@@ -62,7 +62,7 @@ Turning it off doesn't change the macOS setting back; see
 | Key | Default | |
 |---|---|---|
 | `enabled` | `true` | The same as `follow-app-activation = true`. |
-| `exclude-apps` | `[]` | Bundle IDs of apps to leave out, such as a menu bar app whose popover is counted as a window. |
+| `exclude-apps` | `[]` | Bundle IDs of apps to leave out. Apps without a Dock icon, such as menu bar apps, are always left out. |
 
 </div>
 

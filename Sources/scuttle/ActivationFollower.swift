@@ -83,6 +83,10 @@ enum ActivationFollower {
             // Scuttle stepping aside from an app to resize its window, and back: no one chose either.
             guard !SizeLock.causedActivation(of: app.processIdentifier) else { return }
             guard follow.follows(bundleID: app.bundleIdentifier) else { return log("activate \(name): not followed, excluded by config") }
+            // A menu bar app is in neither Cmd-Tab nor the Dock, so the user didn't pick it there: clicking its menu
+            // bar item or launching it activates it. Its popover or dashboard can count as a normal window, left on
+            // whichever Space it last opened on, and following it there takes the user off theirs.
+            guard app.activationPolicy == .regular else { return log("activate \(name): not followed, it has no Dock icon") }
             guard uptime() >= pausedUntil else { return log("activate \(name): not followed, following is paused") }
             guard !isArrivalActivation() else { return log("activate \(name): not followed, macOS activated it on arrival") }
             activated(app.processIdentifier, name: name, previous: previous)
