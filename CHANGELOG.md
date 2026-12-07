@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21
 
 - Activating a menu bar app, such as Private Internet Access, no longer switches you to another workspace. `follow-app-activation` follows only apps with a Dock icon, the ones you pick with Cmd-Tab or the Dock. Before, launching such an app or clicking its menu bar icon could take you to whichever workspace its window was last on.
 - A workspace switch that macOS drops no longer blocks the ones after it. Before, every later switch on that display showed the workspace for a moment and snapped back, sometimes for minutes, until something else moved the display. Now scuttle gives up on the dropped switch after 5 seconds.
