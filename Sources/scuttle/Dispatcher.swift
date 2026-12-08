@@ -264,6 +264,10 @@ enum Dispatcher {
         try move(wid, to: space, arriving: destination)
         if let from { keepOffset(of: wid, from: from, to: to) }
         coordinator?.windowMoved(wid, refocusFrom: refocusFrom)
+        // The images a slide has of the two workspaces are from before the move. The one left is on screen, and
+        // is taken again as it is left, unless it is left now, with its columns still closing up.
+        WorkspaceSlide.shared.changed(space)
+        if follow, let source, from?.uuid == to.uuid { WorkspaceSlide.shared.changed(source) }
         return true
     }
 

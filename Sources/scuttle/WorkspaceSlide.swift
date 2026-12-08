@@ -3,13 +3,15 @@ import QuartzCore
 import ScreenCaptureKit
 import ScuttleConfig
 import ScuttleIDs
+import ScuttlePrivate
 
 // `[animations] workspace-switch = 'slide'`: workspaces slide vertically, as in niri. macOS's own Space animation only
 // goes sideways, and windows on two Spaces are never on screen together, so the slide is drawn over the instant
 // switch: a panel over the display's visible area shows an image of the workspace being left, the Space changes
 // underneath it, and that image slides out while one of the arriving workspace slides in behind it. The arriving
 // image is the one saved when that workspace was last on screen, or, for one not on screen since scuttle started,
-// one put together from its windows over the desktop (`compose`). It is not replaced by one taken from under the
+// one put together from its windows over the desktop (`compose`), as is one of a workspace scuttle moved a window to
+// or from while it was off screen (`changed`). It is not replaced by one taken from under the
 // panel as the switch lands: macOS has not drawn the arriving windows yet then, and a capture shows the wallpaper
 // alone, which flashed at the end of the slide. The menu bar and the Dock stay put. Without Screen Recording, or without a saved image of
 // the arriving workspace, the switch is instant, as before. Main thread only.
@@ -28,8 +30,12 @@ final class WorkspaceSlide {
     private final class Flight {
         let target: SpaceID
         var panel: NSPanel?
+        /// Whether the Space switch under the panel has been posted.
+        var posted = false
         var landed = false
         var slid = false
+        /// Whether the workspace arriving changed while off screen, and its windows glide to their places as it lands.
+        var settles = false
         init(target: SpaceID) { self.target = target }
     }
 
@@ -74,8 +80,21 @@ final class WorkspaceSlide {
     @discardableResult
     func switchSpace(to target: SpaceID, on display: Display, downward: Bool, landed: (() -> Void)? = nil) -> Bool {
         // A slide still on screen ends now: the new switch starts from wherever the display is headed.
+        let ended = flights[display.uuid]
         end(display.uuid)
-        guard display.currentSpaceID != target else { return false }
+        // Its switch may be posted and not landed: the display is then neither on the Space it is headed for nor
+        // showing it, so there is nothing to take an image of or to compare the target with. The switcher takes the
+        // new target after the one on its way, without a slide. Compared with the display's Space instead, a switch
+        // back while the first still slid was refused, and left the display where the first was going.
+        if SpaceSwitcher.shared.destination(on: display.uuid) != nil {
+            return scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
+        }
+        guard display.currentSpaceID != target else {
+            // Asked back before the slide had switched: the display never left, and that is where it was asked to be.
+            guard let ended, !ended.posted else { return false }
+            landed?()
+            return true
+        }
         guard isOn, hasAccess(), display.isDesktop(display.currentSpaceID), display.isDesktop(target),
               let arriving = images[target], let source = sources[display.id] else {
             return scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
@@ -83,18 +102,51 @@ final class WorkspaceSlide {
         let flight = Flight(target: target)
         flights[display.uuid] = flight
         let leaving = display.currentSpaceID
-        capture(source, area: display.visibleArea, of: display) { [weak self] image in
-            guard let self, flights[display.uuid] === flight else { return }
-            guard let image else {
-                flights[display.uuid] = nil
-                scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
-                return
+        var begun = false
+        let begin = { [weak self] in
+            guard let self, !begun, flights[display.uuid] === flight else { return }
+            begun = true
+            capture(source, area: display.visibleArea, of: display) { [weak self] image in
+                guard let self, flights[display.uuid] === flight else { return }
+                guard let image else {
+                    flights[display.uuid] = nil
+                    scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
+                    return
+                }
+                // A workspace a window was just taken from is left as it is on screen, the window gone and its
+                // neighbours not yet closed up: good to slide away, not to come back to.
+                let changed = stale.contains(leaving)
+                keep(image, for: leaving)
+                if changed { stale.insert(leaving) }
+                slide(flight, on: display, from: image, to: images[target] ?? arriving, downward: downward, landed: landed)
             }
-            keep(image, for: leaving)
-            slide(flight, on: display, from: image, to: arriving, downward: downward, landed: landed)
         }
+        // The saved image of a workspace a window was just moved to, as `move-window-to-workspace --follow` does,
+        // doesn't have the window: the slide ended on the workspace without it, and it appeared as the panel went.
+        // The image is put together again first, the display left as it is meanwhile.
+        guard stale.contains(target) else {
+            begin()
+            return true
+        }
+        flight.settles = true
+        waiting[target, default: []].append(begin)
+        composeUnseen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.composeGrace, execute: begin)
         return true
     }
+
+    /// A window was moved to or from a desktop by scuttle. Off screen, the image saved of it no longer shows it, and
+    /// is put together again from its windows, as for a desktop not seen yet. On screen, it is when it has been left.
+    func changed(_ space: SpaceID) {
+        guard isOn, images[space] != nil else { return }
+        stale.insert(space)
+        changes[space, default: 0] += 1
+        // Not before a slide the same command starts has said it is waiting, which hurries it.
+        DispatchQueue.main.async { [weak self] in self?.composeUnseen() }
+    }
+
+    /// How long a slide waits for the image of a workspace that changed before it goes with the one it has.
+    private static let composeGrace: TimeInterval = 0.4
 
     /// Covers the display, switches the Space underneath and slides.
     private func slide(_ flight: Flight, on display: Display, from leaving: CGImage, to arriving: CGImage,
@@ -130,6 +182,9 @@ final class WorkspaceSlide {
         }
     }
 
+    /// How long past a glide's length the panel stays over windows gliding into place.
+    private static let settleMargin: TimeInterval = 0.05
+
     /// How many display frames the panel is given to show before the Space changes under it.
     private static let framesToShow = 2
 
@@ -143,14 +198,22 @@ final class WorkspaceSlide {
                        landed: (() -> Void)?) {
         let uuid = display.uuid
         let posted = scuttle.switchSpace(toSpaceID: flight.target, on: display) { [weak self] in
-            flight.landed = true
             landed?()
-            self?.end(uuid, ifDone: flight)
+            let show = { [weak self] in
+                flight.landed = true
+                self?.end(uuid, ifDone: flight)
+            }
+            // A window moved to the workspace while it was off screen is put in its column as the workspace shows, and
+            // the columns glide to make room: for the last frames of that the panel was gone, and they were seen to
+            // shift. The picture is of them in place, and stays until they are.
+            guard flight.settles, let self else { return show() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration + Self.settleMargin, execute: show)
         }
         guard posted else {
             // Already there after all, as the switch found it.
             return end(uuid)
         }
+        flight.posted = true
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         // Ease-out (cubic): it moves at once and settles. Easing in as windows glide, the first frames barely moved,
@@ -188,11 +251,15 @@ final class WorkspaceSlide {
         guard isOn, hasAccess() else {
             images = [:]
             composed = []
+            stale = []
+            listed = nil
+            desktops = [:]
             sources = [:]
             return
         }
         let spaces = Set(model.displays.flatMap(\.spaceIDs))
         images = images.filter { spaces.contains($0.key) }
+        stale.formIntersection(spaces)
         if Set(sources.keys) != Set(model.displays.map(\.id)) { loadSources() } else { composeUnseen() }
         for display in model.displays where settled[display.uuid] != display.currentSpaceID {
             settled[display.uuid] = display.currentSpaceID
@@ -225,6 +292,7 @@ final class WorkspaceSlide {
     private func keep(_ image: CGImage, for space: SpaceID) {
         images[space] = image
         composed.remove(space)
+        stale.remove(space)
     }
 
     private func loadSources() {
@@ -251,32 +319,71 @@ final class WorkspaceSlide {
     /// same on every Space), with the Space's windows drawn over it back to front, each captured, and drawn where it
     /// will be. scuttle's borders are left out. An image taken on screen replaces it.
     private func composeUnseen() {
-        guard !composing else { return }
-        let unseen = AppState.shared.displays.displays.flatMap { display in
-            display.desktops.filter { $0 != display.currentSpaceID && (images[$0] == nil || composed.contains($0)) }
-                .map { ($0, display) }
+        guard !composing else { return composeAgain = true }
+        var unseen = AppState.shared.displays.displays.flatMap { display in
+            display.desktops.filter { $0 != display.currentSpaceID && needsComposing($0) }.map { ($0, display) }
         }
         guard !unseen.isEmpty else { return }
+        // A slide waiting for one has it put together alone, from the windows and the desktop as last listed: listing
+        // them and taking the desktop are half the time it takes. The rest follow, listed afresh.
+        let hurried = unseen.filter { waiting[$0.0] != nil }
+        if !hurried.isEmpty { unseen = hurried }
         composing = true
+        composeAgain = !hurried.isEmpty
         Task { @MainActor in
-            defer { composing = false }
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            else { return log("slide: listing windows to put workspaces together failed") }
+            defer {
+                composing = false
+                // What was left for later, marked meanwhile, or changed again as it was put together.
+                if composeAgain { composeUnseen() }
+            }
+            var content = listed
+            let known = Set(content?.windows.map(\.windowID) ?? [])
+            let needed = hurried.flatMap { windows(of: $0.0) }.map(\.rawValue)
+            if hurried.isEmpty || content == nil || !known.isSuperset(of: needed) {
+                content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                listed = content
+            }
+            guard let content else { return log("slide: listing windows to put workspaces together failed") }
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
             // Front to back, every Space's windows.
             let order = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
                 .compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
             let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-            for (space, display) in unseen where images[space] == nil || composed.contains(space) {
-                guard let source = sources[display.id], let image = await compose(space, on: display, source: source,
-                                                                                  windows: byID, content: content, rank: rank),
-                      images[space] == nil || composed.contains(space) else { continue }
+            for (space, display) in unseen where needsComposing(space) {
+                let change = changes[space]
+                defer { waiting.removeValue(forKey: space)?.forEach { $0() } }
+                guard let source = sources[display.id],
+                      let image = await compose(space, on: display, source: source, windows: byID, content: content,
+                                                rank: rank, hurried: !hurried.isEmpty),
+                      needsComposing(space) else {
+                    stale.remove(space)
+                    continue
+                }
                 images[space] = image
                 composed.insert(space)
+                if changes[space] == change { stale.remove(space) } else { composeAgain = true }
             }
         }
     }
+
+    /// The windows drawn into a desktop's image: all on its Space but scuttle's borders.
+    private func windows(of space: SpaceID) -> [WindowID] {
+        spaceWindows(space, includingMinimized: false).filter { AppState.shared.coordinator?.isBorderWindow($0) != true }
+    }
+
+    /// No image, or one that was put together, or one taken before a window was moved to or from the desktop.
+    private func needsComposing(_ space: SpaceID) -> Bool {
+        images[space] == nil || composed.contains(space) || stale.contains(space)
+    }
+
     private var composing = false
+    private var composeAgain = false
+    /// Desktops whose image was saved before scuttle moved a window to or from them.
+    private var stale: Set<SpaceID> = []
+    /// How many times each was changed, to tell an image put together before the last change.
+    private var changes: [SpaceID: Int] = [:]
+    /// Slides waiting for a desktop's image to be put together.
+    private var waiting: [SpaceID: [() -> Void]] = [:]
     /// Desktops whose image was put together rather than taken on screen: put together again when windows change.
     private var composed: Set<SpaceID> = []
     private var recomposing: DispatchWorkItem?
@@ -291,38 +398,49 @@ final class WorkspaceSlide {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
+    /// `hurried`: a slide is waiting, and the desktop is the one taken last, if there is one.
     @MainActor
     private func compose(_ space: SpaceID, on display: Display, source: SCDisplay, windows byID: [CGWindowID: SCWindow],
-                         content: SCShareableContent, rank: [CGWindowID: Int]) async -> CGImage? {
+                         content: SCShareableContent, rank: [CGWindowID: Int], hurried: Bool) async -> CGImage? {
         let area = display.visibleArea
         let scale = screen(of: display.id)?.backingScaleFactor ?? 1
-        // Below every window: the wallpaper, desktop icons and widgets.
-        let desktop = content.windows.filter { $0.isOnScreen && $0.windowLayer < 0 }
-        let configuration = SCStreamConfiguration()
-        configuration.sourceRect = Self.sourceRect(area, in: display.frame)
-        configuration.width = Int(area.width * scale)
-        configuration.height = Int(area.height * scale)
-        configuration.showsCursor = false
-        guard let background = try? await SCScreenshotManager.captureImage(
-            contentFilter: SCContentFilter(display: source, including: desktop), configuration: configuration),
+        var desktop = hurried ? desktops[display.id] : nil
+        if desktop?.width != Int(area.width * scale) || desktop?.height != Int(area.height * scale) { desktop = nil }
+        if desktop == nil {
+            // Below every window: the wallpaper, desktop icons and widgets.
+            let below = content.windows.filter { $0.isOnScreen && $0.windowLayer < 0 }
+            let configuration = SCStreamConfiguration()
+            configuration.sourceRect = Self.sourceRect(area, in: display.frame)
+            configuration.width = Int(area.width * scale)
+            configuration.height = Int(area.height * scale)
+            configuration.showsCursor = false
+            desktop = try? await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: source, including: below), configuration: configuration)
+            desktops[display.id] = desktop
+        }
+        guard let background = desktop,
               let context = CGContext(data: nil, width: background.width, height: background.height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: background.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
         context.draw(background, in: CGRect(x: 0, y: 0, width: background.width, height: background.height))
-        let ids = spaceWindows(space, includingMinimized: false)
-            .filter { AppState.shared.coordinator?.isBorderWindow($0) != true }
-            .sorted { rank[$0.rawValue, default: .max] > rank[$1.rawValue, default: .max] }
         // Tiled windows where scuttle will put them as the workspace shows, the rest where they are.
         let planned = AppState.shared.coordinator?.plannedFrames(on: space) ?? [:]
-        for id in ids {
+        let shown = windows(of: space).sorted { rank[$0.rawValue, default: .max] > rank[$1.rawValue, default: .max] }
+        for id in shown {
             let frame = planned[id] ?? windowInfo(id).frame
-            guard let window = byID[id.rawValue], !frame.isEmpty, frame.intersects(area) else { continue }
-            let single = SCStreamConfiguration()
-            single.width = Int(frame.width * scale)
-            single.height = Int(frame.height * scale)
-            single.showsCursor = false
-            guard let image = try? await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: single) else { continue }
+            guard !frame.isEmpty, frame.intersects(area) else { continue }
+            // From the window server, in a few milliseconds; through ScreenCaptureKit, some 35 a window, if it gives
+            // none.
+            var image = scuttle_window_image(id.rawValue)
+            if image == nil, let window = byID[id.rawValue] {
+                let single = SCStreamConfiguration()
+                single.width = Int(frame.width * scale)
+                single.height = Int(frame.height * scale)
+                single.showsCursor = false
+                image = try? await SCScreenshotManager.captureImage(
+                    contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: single)
+            }
+            guard let image else { continue }
             // Context y grows upward from the area's bottom.
             context.draw(image, in: CGRect(x: (frame.minX - area.minX) * scale, y: (area.maxY - frame.maxY) * scale,
                                            width: frame.width * scale, height: frame.height * scale))
@@ -330,20 +448,67 @@ final class WorkspaceSlide {
         return context.makeImage()
     }
 
+    /// The windows as ScreenCaptureKit last listed them, and each display's desktop as last taken, for an image put
+    /// together in a hurry.
+    private var listed: SCShareableContent?
+    private var desktops: [CGDirectDisplayID: CGImage] = [:]
+
     /// The display's visible area as it is on screen, at the screen's resolution. Calls back on the main thread, with
     /// nil if the capture failed.
     private func capture(_ source: SCDisplay, area: CGRect, of display: Display, then done: @escaping (CGImage?) -> Void) {
-        let configuration = SCStreamConfiguration()
         let scale = screen(of: display.id)?.backingScaleFactor ?? 1
-        configuration.sourceRect = Self.sourceRect(area, in: display.frame)
-        configuration.width = Int(area.width * scale)
-        configuration.height = Int(area.height * scale)
-        configuration.showsCursor = false
-        let filter = SCContentFilter(display: source, excludingWindows: [])
-        SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { image, error in
-            if let error { log("slide: capture failed: \(error.localizedDescription)") }
-            DispatchQueue.main.async { done(image) }
+        let width = Int(area.width * scale), height = Int(area.height * scale)
+        // The rectangle of the screen as the window server put it together. A capture of the display through a
+        // content filter is put together again from its windows, without their shadows or the rim macOS draws around
+        // them: with that for the slide's image, the shadows went as the slide came up and came back as it gave
+        // way, and the wallpaper in the gaps and scuttle's borders flashed lighter for as long as it lasted
+        // (`seam` and `pop` in `scripts/anim/slide.py`). It takes a third of the time, too.
+        let filtered = {
+            let configuration = SCStreamConfiguration()
+            configuration.sourceRect = Self.sourceRect(area, in: display.frame)
+            configuration.width = width
+            configuration.height = height
+            configuration.showsCursor = false
+            let filter = SCContentFilter(display: source, excludingWindows: [])
+            SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { image, error in
+                if let error { log("slide: capture failed: \(error.localizedDescription)") }
+                DispatchQueue.main.async { done(image) }
+            }
         }
+        // `SCUTTLE_SLIDE_CAPTURE=filter` is the way back, to compare with (scripts/anim/README.md).
+        guard ProcessInfo.processInfo.environment["SCUTTLE_SLIDE_CAPTURE"] != "filter" else { return filtered() }
+        SCScreenshotManager.captureImage(in: area) { image, error in
+            if let image, abs(image.width - width) <= 1, abs(image.height - height) <= 1 {
+                // About one in a hundred came back all black, and the workspace being left slid away as a black
+                // screen (`bare` in slide.py read 100).
+                if !Self.isBlank(image) { return DispatchQueue.main.async { done(image) } }
+                log("slide: the capture of the screen came back black; taking the display's instead")
+            } else if let error {
+                log("slide: capture of the screen failed: \(error.localizedDescription)")
+            }
+            // Black, not at the screen's resolution, or not at all: the display through a filter, without shadows.
+            filtered()
+        }
+    }
+
+    /// Whether an image is black all over, going by a grid of its pixels: a capture that failed without saying so.
+    /// A screen that is black gives one too, and is then only taken again.
+    static func isBlank(_ image: CGImage) -> Bool {
+        let bytes = image.bitsPerPixel / 8
+        guard bytes >= 3, image.bitsPerComponent == 8, let data = image.dataProvider?.data,
+              let base = CFDataGetBytePtr(data) else { return false }
+        let length = CFDataGetLength(data)
+        for row in 0..<16 {
+            for column in 0..<16 {
+                let x = (2 * column + 1) * image.width / 32, y = (2 * row + 1) * image.height / 32
+                let at = y * image.bytesPerRow + x * bytes
+                guard at + bytes <= length else { return false }
+                // Whatever the order of the channels: with the largest left out, as alpha is, the rest are dark.
+                let channels = (0..<bytes).map { base[at + $0] }.sorted()
+                if channels.dropLast().contains(where: { $0 > 2 }) { return false }
+            }
+        }
+        return true
     }
 
     /// Asks macOS for Screen Recording the first time a slide needs it. macOS shows its prompt once; the grant takes

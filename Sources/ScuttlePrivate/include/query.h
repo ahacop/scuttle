@@ -29,6 +29,10 @@ typedef NS_ENUM(int, ScuttleSpaceType) {
 
 int scuttle_connection(void);
 
+// An image of a window without its shadow, at the screen's resolution, wherever the window is: a few milliseconds,
+// where ScreenCaptureKit takes some 35. NULL if the window server gives none. Needs Screen Recording.
+CGImageRef _Nullable scuttle_window_image(uint32_t wid) CF_RETURNS_RETAINED;
+
 // One entry per display, in SLSCopyManagedDisplaySpaces order.
 NSArray<ScuttleDisplay *> *scuttle_displays(void);
 

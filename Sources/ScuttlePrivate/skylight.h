@@ -23,6 +23,9 @@ extern int SLSWindowIteratorGetLevel(CFTypeRef iterator);
 // Moves scuttle's own border windows only. PLAN.md: never a fallback for the bridged move of other apps' windows.
 extern void SLSMoveWindowsToManagedSpace(int cid, CFArrayRef window_list, uint64_t sid);
 
+// The window as the window server holds it, off screen or on another Space too. Options as AltTab passes them.
+extern CFArrayRef SLSHWCaptureWindowList(int cid, uint32_t *windows, int count, uint32_t options);
+
 extern CGError SLSGetWindowOwner(int cid, uint32_t wid, int *wcid);
 extern CGError SLSConnectionGetPID(int cid, pid_t *pid);
 extern CGError SLSGetConnectionIDForPSN(int cid, ProcessSerialNumber *psn, int *psnCID);

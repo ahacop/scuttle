@@ -16,6 +16,17 @@ int scuttle_connection(void)
     return cid;
 }
 
+CGImageRef scuttle_window_image(uint32_t wid)
+{
+    // kCGSCaptureIgnoreGlobalClipShape | kCGSWindowCaptureBestResolution
+    CFArrayRef images = SLSHWCaptureWindowList(scuttle_connection(), &wid, 1, (1 << 11) | (1 << 8));
+    if (!images) return NULL;
+    CGImageRef image = CFArrayGetCount(images) > 0 ? (CGImageRef)CFArrayGetValueAtIndex(images, 0) : NULL;
+    if (image) CGImageRetain(image);
+    CFRelease(images);
+    return image;
+}
+
 static uint64_t number_u64(CFNumberRef n)
 {
     uint64_t v = 0;
