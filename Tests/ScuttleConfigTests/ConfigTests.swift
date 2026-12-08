@@ -582,6 +582,15 @@ struct ConfigTests {
         assertError("[drag]\nghost = true\n", path: "drag.ghost", line: 2, contains: "unknown key")
     }
 
+    @Test func `A workspace slide has a length of its own`() throws {
+        #expect(Animations().workspaceSwitchDurationMs == 350, "a display's height takes longer to follow than a column's width")
+        let config = try Config.parse("[animations]\nworkspace-switch-duration-ms = 500\n")
+        #expect(config.animations.workspaceSwitchDurationMs == 500)
+        #expect(config.animations.durationMs == 200)
+        assertError("[animations]\nworkspace-switch-duration-ms = 0\n", path: "animations.workspace-switch-duration-ms",
+                    line: 2, contains: "1 to 1000")
+    }
+
     @Test func `Focused columns are centred only when asked`() throws {
         #expect(Scrolling().centerFocusedColumn == .never, "niri's default")
         let config = try Config.parse("[scrolling]\ncenter-focused-column = 'on-overflow'\n")

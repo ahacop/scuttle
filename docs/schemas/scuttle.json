@@ -229,6 +229,13 @@
           "enum": ["instant", "slide"],
           "default": "instant",
           "description": "instant changes the Space at once. slide slides the workspace being left out and the one arriving in, vertically, as in niri. Needs Screen Recording."
+        },
+        "workspace-switch-duration-ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 350,
+          "description": "How long a workspace slide lasts."
         }
       }
     },

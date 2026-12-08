@@ -82,6 +82,7 @@ extension Config {
     duration-ms = 200               # about how long a move lasts
     resize = 'instant'              # instant: only positions are animated | glide: sizes are animated too
     workspace-switch = 'instant'    # instant | slide: workspaces slide vertically (needs Screen Recording)
+    workspace-switch-duration-ms = 350  # how long that slide lasts
 
     [drag]
     placeholders = true             # outlines on a dragged window's column and the column it will be swapped with

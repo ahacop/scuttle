@@ -47,6 +47,9 @@ final class WorkspaceSlide {
 
     private var config: Animations { AppState.shared.config.animations }
     private var duration: TimeInterval { Double(config.durationMs) / 1000 }
+    /// How long the slide itself takes: a display's height in the time a window glides a column's width was too
+    /// fast to follow.
+    private var slideDuration: TimeInterval { Double(config.workspaceSwitchDurationMs) / 1000 }
 
     /// Whether workspace switches slide, Screen Recording aside.
     var isOn: Bool {
@@ -106,8 +109,19 @@ final class WorkspaceSlide {
         let begin = { [weak self] in
             guard let self, !begun, flights[display.uuid] === flight else { return }
             begun = true
-            capture(source, area: display.visibleArea, of: display) { [weak self] image in
+            // The menu bar is taken too: the panel covers it with this picture of it (`slide`).
+            let visible = display.visibleArea
+            let barHeight = visible.minY - display.frame.minY
+            let area = Self.withMenuBar(visible, in: display.frame)
+            capture(source, area: area, of: display) { [weak self] whole in
                 guard let self, flights[display.uuid] === flight else { return }
+                var bar: CGImage?
+                var image = whole
+                if let whole, barHeight > 0 {
+                    let k = CGFloat(whole.height) / area.height
+                    bar = whole.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(whole.width), height: barHeight * k))
+                    image = whole.cropping(to: CGRect(x: 0, y: barHeight * k, width: CGFloat(whole.width), height: CGFloat(whole.height) - barHeight * k))
+                }
                 guard let image else {
                     flights[display.uuid] = nil
                     scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
@@ -118,7 +132,7 @@ final class WorkspaceSlide {
                 let changed = stale.contains(leaving)
                 keep(image, for: leaving)
                 if changed { stale.insert(leaving) }
-                slide(flight, on: display, from: image, to: images[target] ?? arriving, downward: downward, landed: landed)
+                slide(flight, on: display, from: image, to: images[target] ?? arriving, bar: bar, barHeight: barHeight, downward: downward, landed: landed)
             }
         }
         // The saved image of a workspace a window was just moved to, as `move-window-to-workspace --follow` does,
@@ -149,28 +163,45 @@ final class WorkspaceSlide {
     private static let composeGrace: TimeInterval = 0.4
 
     /// Covers the display, switches the Space underneath and slides.
+    /// The Dock draws a frame of its own switch in about one switch in three: the Spaces part of the way across,
+    /// sideways, or the Space arriving before its windows are drawn. It carries every window on the Space with it,
+    /// one on all Spaces and above them included, and the menu bar; the slide stopped for that frame and showed it.
+    /// So the panel is in a Space of its own above the desktops, which the Dock leaves alone, and covers the menu
+    /// bar with a picture of it, still while the workspaces slide under it.
     private func slide(_ flight: Flight, on display: Display, from leaving: CGImage, to arriving: CGImage,
-                       downward: Bool, landed: (() -> Void)?) {
-        let uuid = display.uuid, area = display.visibleArea
+                       bar: CGImage? = nil, barHeight: CGFloat = 0, downward: Bool, landed: (() -> Void)?) {
+        let uuid = display.uuid, visible = display.visibleArea
+        let area = bar == nil ? visible : Self.withMenuBar(visible, in: display.frame)
         let panel = Self.panel(covering: area)
-        let size = area.size
+        let size = visible.size
+        let whole = CALayer()
+        whole.frame = CGRect(origin: .zero, size: area.size)
         let root = CALayer()
         root.frame = CGRect(origin: .zero, size: size)
         root.masksToBounds = true
+        whole.addSublayer(root)
+        if let bar {
+            let top = CALayer()
+            top.contents = bar
+            top.frame = CGRect(x: 0, y: size.height, width: size.width, height: barHeight)
+            whole.addSublayer(top)
+        }
         let out = CALayer(), into = CALayer()
         out.contents = leaving
         into.contents = arriving
         out.frame = root.bounds
-        // Layer y grows upward: the workspace below starts one height and a gap down.
-        let step = size.height + Self.gap
+        // Layer y grows upward: the workspace below starts one height down. The two meet: with black between them,
+        // the black was the last thing to leave, under the menu bar.
+        let step = size.height
         into.frame = root.bounds.offsetBy(dx: 0, dy: downward ? -step : step)
         root.addSublayer(out)
         root.addSublayer(into)
-        let host = NSView(frame: root.frame)
-        host.layer = root
+        let host = NSView(frame: whole.frame)
+        host.layer = whole
         host.wantsLayer = true
         panel.contentView = host
         panel.orderFrontRegardless()
+        scuttle_raise_above_spaces(UInt32(panel.windowNumber))
         CATransaction.flush()
         flight.panel = panel
         // The panel shows a frame or two after it is ordered in, with its two display-sized images; a switch posted at
@@ -187,11 +218,6 @@ final class WorkspaceSlide {
 
     /// How many display frames the panel is given to show before the Space changes under it.
     private static let framesToShow = 2
-
-    /// The panel's black between the two workspaces. Without it the arriving wallpaper met the leaving windows'
-    /// bottom edge, and windows as tall as the display, their tops under the menu bar, seemed to roll up into it
-    /// rather than slide away.
-    static let gap: CGFloat = 40
 
     /// Switches the Space under the panel and slides the two images by `distance`.
     private func start(_ flight: Flight, on display: Display, sliding layers: [CALayer], by distance: CGFloat,
@@ -215,17 +241,18 @@ final class WorkspaceSlide {
         }
         flight.posted = true
         CATransaction.begin()
-        CATransaction.setAnimationDuration(duration)
-        // Ease-out (cubic): it moves at once and settles. Easing in as windows glide, the first frames barely moved,
-        // which is when the leaving windows looked to shrink rather than slide.
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.215, 0.61, 0.355, 1))
+        CATransaction.setAnimationDuration(slideDuration)
+        // Eased in and out, so that the two workspaces are seen to travel together. Easing out only, it was two
+        // thirds of the way in three frames: the workspace arriving was there before it was seen to come, and the
+        // slide looked like the one leaving being pulled off it.
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
         for layer in layers { layer.position.y += distance }
         CATransaction.commit()
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + slideDuration) { [weak self] in
             flight.slid = true
             self?.end(uuid, ifDone: flight)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration + Self.landingGrace) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + slideDuration + Self.landingGrace) { [weak self] in
             guard let self, flights[uuid] === flight else { return }
             log("slide: the switch to Space \(flight.target) did not land in time; showing the display")
             end(uuid)
@@ -528,6 +555,11 @@ final class WorkspaceSlide {
     /// The area in the display's own points, top-left origin, as ScreenCaptureKit takes a source rectangle.
     static func sourceRect(_ area: CGRect, in frame: CGRect) -> CGRect {
         area.offsetBy(dx: -frame.minX, dy: -frame.minY)
+    }
+
+    /// The display's visible area and the menu bar above it.
+    static func withMenuBar(_ visible: CGRect, in frame: CGRect) -> CGRect {
+        CGRect(x: visible.minX, y: frame.minY, width: visible.width, height: visible.maxY - frame.minY)
     }
 
     /// Top-left global to AppKit's bottom-left, flipped around the primary screen.

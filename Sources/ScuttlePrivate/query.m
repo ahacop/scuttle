@@ -16,6 +16,23 @@ int scuttle_connection(void)
     return cid;
 }
 
+extern uint64_t CGSSpaceCreate(int cid, int one, CFDictionaryRef options);
+extern void CGSSpaceSetAbsoluteLevel(int cid, uint64_t sid, int level);
+extern void CGSShowSpaces(int cid, CFArrayRef spaces);
+extern void CGSAddWindowsToSpaces(int cid, CFArrayRef windows, CFArrayRef spaces);
+
+void scuttle_raise_above_spaces(uint32_t wid)
+{
+    static uint64_t space;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        space = CGSSpaceCreate(scuttle_connection(), 1, NULL);
+        CGSSpaceSetAbsoluteLevel(scuttle_connection(), space, 400);
+        CGSShowSpaces(scuttle_connection(), (__bridge CFArrayRef)@[@(space)]);
+    });
+    CGSAddWindowsToSpaces(scuttle_connection(), (__bridge CFArrayRef)@[@(wid)], (__bridge CFArrayRef)@[@(space)]);
+}
+
 CGImageRef scuttle_window_image(uint32_t wid)
 {
     // kCGSCaptureIgnoreGlobalClipShape | kCGSWindowCaptureBestResolution

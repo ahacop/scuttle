@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- With `workspace-switch = 'slide'`, a slide no longer flashes part of the way through. In about one switch in three, the screen showed for a single frame either the desktop cut in two and shifted sideways, menu bar included, or the workspace arriving without its windows, and then the slide carried on. That frame was macOS drawing its own switch between Spaces over scuttle's slide. The clock and the other menu bar items stand still while a slide lasts.
+- A workspace slide takes 350 ms, set with the new `[animations] workspace-switch-duration-ms`, instead of `duration-ms` (200). A whole display's height in the time a window takes to move one column was too fast to follow.
+- A workspace slide moves at an even pace, and the two workspaces meet with no black bar between them. Before, the slide covered two thirds of the distance in its first three frames and crept the rest, so the workspace arriving seemed to be there already, and the black bar was the last thing to leave, under the menu bar.
+
 ## 0.22
 
 - With `workspace-switch = 'slide'`, windows keep their shadows while a workspace slides. Before, the shadows went out as the slide began and came back as it ended, so the wallpaper in the gaps and scuttle's borders flashed lighter for as long as the slide lasted. The slide also starts about 30 ms sooner after the key.

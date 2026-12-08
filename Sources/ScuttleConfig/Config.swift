@@ -470,6 +470,7 @@ public struct Animations: Equatable {
     public var enabled = true
     /// Roughly how long a window takes to reach its tile. 0 jumps, as with animations off.
     public var durationMs = 200
+    public var workspaceSwitchDurationMs = 350
     public var resize = ResizeAnimation.instant
     public var workspaceSwitch = WorkspaceSwitchAnimation.instant
 
@@ -481,6 +482,10 @@ public struct Animations: Equatable {
         guard (0...1000).contains(durationMs) else { throw ConfigError(path: t.path("duration-ms"), "must be 0 to 1000") }
         resize = try t.choice("resize") ?? resize
         workspaceSwitch = try t.choice("workspace-switch") ?? workspaceSwitch
+        workspaceSwitchDurationMs = try t.int("workspace-switch-duration-ms") ?? workspaceSwitchDurationMs
+        guard (1...1000).contains(workspaceSwitchDurationMs) else {
+            throw ConfigError(path: t.path("workspace-switch-duration-ms"), "must be 1 to 1000")
+        }
         try t.done()
     }
 }

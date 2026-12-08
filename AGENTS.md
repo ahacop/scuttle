@@ -29,7 +29,8 @@ Check claims about features against this list and the docs, not against other ti
   Changes to a workspace that isn't visible are applied without animation.
 - Switching workspaces is instant by default. With `[animations] workspace-switch = 'slide'`, `workspace` and
   `move-window-to-workspace --follow` slide vertically, drawn by scuttle from images of the two workspaces (needs
-  Screen Recording), with a gap between them. A switch between a window in macOS native full screen and the workspace next to its Space
+  Screen Recording), over `workspace-switch-duration-ms` (350), with the menu bar covered by a picture of itself
+  meanwhile. A switch between a window in macOS native full screen and the workspace next to its Space
   slides, over about `duration-ms`. To or from any other workspace it is instant too.
 - Animation: `[animations] duration-ms` (200) and `resize` (`'instant'` by default: sizes snap, positions glide;
   `'glide'`: sizes glide too, except changes of 16 points or less). Off with Reduce Motion.

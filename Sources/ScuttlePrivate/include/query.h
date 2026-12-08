@@ -33,6 +33,10 @@ int scuttle_connection(void);
 // where ScreenCaptureKit takes some 35. NULL if the window server gives none. Needs Screen Recording.
 CGImageRef _Nullable scuttle_window_image(uint32_t wid) CF_RETURNS_RETAINED;
 
+// Puts a window of scuttle's own in a Space of its own above the desktops, which the Dock's switch between
+// desktops does not move.
+void scuttle_raise_above_spaces(uint32_t wid);
+
 // One entry per display, in SLSCopyManagedDisplaySpaces order.
 NSArray<ScuttleDisplay *> *scuttle_displays(void);
 
