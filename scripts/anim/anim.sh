@@ -8,7 +8,12 @@
 #   more        the rest of what moves windows on one display (scenario-more.txt; analyze.py)
 #   swap        the column swap alone, six times (scenario-swap.txt; analyze.py)
 #   fullscreen  switching to and from a window in macOS's native full screen (scenario-fullscreen.txt; switch.py)
-#   slide       `workspace-switch = 'slide'` between workspaces 4 and 5 (scenario-slide.txt; slide.py)
+#   slide       `workspace-switch = 'slide'` between workspace 4, empty, and 5 (scenario-slide.txt; slide.py)
+#   slide-windows  the same with windows on workspace 4 too, as a switch between two workspaces in use is
+#               (scenario-slide.txt with OTHER=4; slide.py)
+#   slide-more  the rest of what slides: two workspaces away, `workspace prev` and `next`, a switch while one
+#               still slides, `move-window-to-workspace --follow` (scenario-slide-more.txt with OTHER=4; slide.py).
+#               Workspace 3 must be empty too
 #
 # Takes over the screen for about 15 to 30 seconds a run, on workspace 5 (and 4 for `slide`), which must be empty; don't
 # touch the mouse or keyboard meanwhile. Afterwards the scuttle that was running before is started again.
@@ -22,7 +27,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/awake.sh"
 root="$(cd "$here/../.." && pwd)"
-animation="${1:?usage: anim.sh <glide|more|swap|fullscreen|slide> [runs]}"
+animation="${1:?usage: anim.sh <glide|more|swap|fullscreen|slide|slide-windows|slide-more> [runs]}"
 runs="${2:-1}"
 
 case "$animation" in
@@ -32,7 +37,11 @@ case "$animation" in
   fullscreen) scenario=scenario-fullscreen.txt ; analyzers="switch.py" ; export FULLSCREEN=1 ;;
   slide)      scenario=scenario-slide.txt ;      analyzers="slide.py"
               export CONFIG_SET="animations.workspace-switch=slide ${CONFIG_SET:-}" ;;
-  *) echo "unknown animation '$animation': glide, more, swap, fullscreen or slide" >&2; exit 2 ;;
+  slide-windows) scenario=scenario-slide.txt ;   analyzers="slide.py" ; export OTHER=4
+              export CONFIG_SET="animations.workspace-switch=slide ${CONFIG_SET:-}" ;;
+  slide-more) scenario=scenario-slide-more.txt ; analyzers="slide.py" ; export OTHER=4
+              export CONFIG_SET="animations.workspace-switch=slide ${CONFIG_SET:-}" ;;
+  *) echo "unknown animation '$animation': glide, more, swap, fullscreen, slide, slide-windows or slide-more" >&2; exit 2 ;;
 esac
 
 out="${OUT:-$root/build/anim/$animation-$(date +%Y%m%d-%H%M%S)}"

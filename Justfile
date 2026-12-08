@@ -43,7 +43,8 @@ docs:
 anim-check runs="3":
     scripts/anim/check.sh {{runs}}
 
-# Record one animation with this build and measure it with its own analyzer: glide, more, swap, fullscreen or slide.
+# Record one animation with this build and measure it with its own analyzer: glide, more, swap, fullscreen, slide,
+# slide-windows or slide-more.
 # About 15 to 30 seconds a run. See scripts/anim/README.md.
 anim animation runs="1":
     scripts/anim/anim.sh {{animation}} {{runs}}

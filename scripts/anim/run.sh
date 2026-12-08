@@ -15,6 +15,8 @@
 # `activate` (scenario-fullscreen.txt); switch.py measures those. macOS puts the full-screen Space after the last
 # workspace's. WORKSPACE is the workspace the test windows are put on, 5 by default: an earlier one, which must be
 # empty too, leaves Spaces between them and F.
+# OTHER=<n> puts two more windows, D and E, on workspace n, which must be empty too, so that a switch between it and
+# the test windows' workspace has windows on both sides (scenario-slide.txt; slide.py then measures `bare`).
 # RESIZE is `[animations] resize`: glide (default) or instant. CONFIG_SET adds settings, as config.py takes them.
 # NO_ANALYZE=1 records without measuring.
 set -euo pipefail
@@ -51,6 +53,19 @@ orig="$(scuttle list-workspaces --focused)"
 pids=()
 cleanup() { kill "${pids[@]}" 2>/dev/null || true; scuttle workspace "$orig" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+if [[ -n "${OTHER:-}" ]]; then
+  # Two columns on the other workspace, in colours of their own, so a switch has windows to leave and to arrive at.
+  scuttle workspace "$OTHER" >/dev/null; sleep 0.8
+  for spec in "D #fdd835" "E #e0e0e0"; do
+    set -- $spec
+    "$bin/animtest" "$1" "$2" "$out/draw-$1.log" "$delay" & pids+=($!)
+    sleep 0.9
+  done
+  for _ in $(seq 50); do
+    [[ "$(scuttle list-windows --workspace "$OTHER" --format '%{app-name} %{window-layout}' | grep -c '^animtest tiling$')" == 2 ]] && break
+    sleep 0.2
+  done
+fi
 scuttle workspace "$workspace" >/dev/null; sleep 0.8
 if [[ "$profile" == shared ]]; then
   "$bin/animtest" A,B,C "#d81b60,#00a651,#ff8f00" "$out/draw-{}.log" "$delay" & pids+=($!)

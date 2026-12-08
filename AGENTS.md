@@ -40,7 +40,8 @@ Check claims about features against this list and the docs, not against other ti
   bundle that keeps its Accessibility grant.
 - Animation performance is measured with `scripts/anim` (see its README). Recordings take over the screen and need
   it unlocked and left alone. While working on one animation, record and measure only it with `just anim <name>`
-  (`glide`, `more`, `swap`, `fullscreen`, `slide`); `just anim-check` compares everything with the last release.
+  (`glide`, `more`, `swap`, `fullscreen`, `slide`, `slide-windows`, `slide-more`); `just anim-check` compares the
+  glides with the last release and holds the slides to what must not happen.
 - Before a change meant to make animations faster or smoother, read `.claude/skills/anim-perf/SKILL.md` (the
   `anim-perf` skill): the baseline, the A/B loop and the rules that keep the numbers honest.
 - Commit and push only when asked.

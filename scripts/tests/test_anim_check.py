@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "anim"))
 import pixels  # noqa: E402
 from analyze import analyze  # noqa: E402
 from check import ABSOLUTE, LIMITS, check  # noqa: E402
+import slide  # noqa: E402
 import switch  # noqa: E402
 
 FRAME = 1 / 60
@@ -275,6 +276,104 @@ class SwitchTests(unittest.TestCase):
     def test_nothing_changing_is_no_switch(self):
         frames, readings = self.screens([0] * 120)
         self.assertIsNone(switch.measure(frames, 2, readings))
+
+
+
+class SlideTests(unittest.TestCase):
+    """slide.py's seam, pop, settle and stall on made-up screens: a light workspace slides down over a dark one."""
+
+    DARK, LIGHT = (20, 20, 20), (200, 200, 200)
+
+    def screen(self, rows, patch=None):
+        """`rows` rows of the light workspace from the top, the dark one under them; `patch` paints the top-left
+        quarter of the width, ten rows down, that colour: a shadow, a border, an app's own look."""
+        frame = bytearray()
+        for y in range(slide.FH):
+            for x in range(slide.FW):
+                colour = self.LIGHT if y < rows else self.DARK
+                if patch and x < slide.FW // 4 and y < 10:
+                    colour = patch
+                frame += bytes(colour)
+        return bytes(frame)
+
+    def switch(self, before=None, stall=False, after=None, later=None):
+        """Three still frames, the command in frame 2, ten frames of slide from frame 5 and the arriving workspace
+        from then on. `before`: the leaving workspace's patch in the slide's picture of it, shown from frame 3;
+        `stall`: the slide's third frame is shown twice; `after`: the patch on the screen the slide gives way to,
+        two frames after it stops; `later`: one that follows six frames after that."""
+        frames = [self.screen(0)] * 3 + [self.screen(0, before)] * 2
+        steps = [round(slide.FH * (1 - (1 - k / 10) ** 3)) for k in range(1, 11)]
+        if stall:
+            steps.insert(3, steps[2])
+        frames += [self.screen(rows) for rows in steps] + [self.screen(slide.FH)] * 2
+        frames += [self.screen(slide.FH, after)] * 6 + [self.screen(slide.FH, later or after)] * 60
+        return frames
+
+    def test_a_slide_that_is_the_screen_has_no_seam_and_no_pop(self):
+        row = slide.seams(self.switch(), 2, 80)
+        self.assertEqual((row["seam"], row["pop"], row["settle"], row["stall"]), (0, 0, 0, 0))
+
+    def test_a_picture_unlike_the_screen_it_covers_is_a_seam(self):
+        row = slide.seams(self.switch(before=(90, 90, 90)), 2, 80)
+        self.assertGreater(row["seam"], slide.SEAM)
+        self.assertEqual(row["pop"], 0)
+
+    def test_a_picture_unlike_the_screen_it_gives_way_to_pops(self):
+        row = slide.seams(self.switch(after=(90, 90, 90)), 2, 80)
+        self.assertEqual(row["seam"], 0)
+        self.assertGreater(row["pop"], slide.POP)
+        # The slide's last step is too small to show, so it stands still a frame before its tenth.
+        self.assertEqual(row["settle"], round(3000 / 60))
+
+    def test_a_screen_that_goes_on_changing_settles_late(self):
+        row = slide.seams(self.switch(after=(90, 90, 90), later=(140, 140, 140)), 2, 80)
+        self.assertEqual(row["settle"], round(9000 / 60))
+
+    def test_a_frame_shown_twice_midway_is_a_stall_not_the_end(self):
+        row = slide.seams(self.switch(stall=True, after=(90, 90, 90)), 2, 80)
+        self.assertEqual(row["stall"], 1)
+        self.assertGreater(row["pop"], slide.POP)
+        self.assertLess(row["pop"], 5)
+
+    def moving(self, popped):
+        """A switch that takes a window along: the window goes at the command, the slide starts six frames later,
+        and, if `popped`, a quarter of the screen appears four frames after it is over."""
+        gone, wide = (90, 90, 90), (140, 140, 140)
+        frames = [self.screen(0)] * 3 + [self.screen(0, gone)] * 6
+        frames += [self.screen(round(slide.FH * (1 - (1 - k / 10) ** 3))) for k in range(1, 11)]
+        frames += [self.screen(slide.FH)] * 4
+        return frames + [self.wide(wide) if popped else self.screen(slide.FH)] * 50
+
+    def wide(self, colour):
+        """The arriving workspace with its left half that colour."""
+        row = bytes(colour) * (slide.FW // 2) + bytes(self.LIGHT) * (slide.FW - slide.FW // 2)
+        return row * slide.FH
+
+    def test_a_window_taken_along_and_in_the_picture_does_not_pop(self):
+        row = slide.seams(self.moving(False), 2, 70, moved=True)
+        self.assertEqual((row["seam"], row["pop"], row["stall"]), (None, 0, 0))
+
+    def test_a_window_appearing_after_the_slide_pops(self):
+        row = slide.seams(self.moving(True), 2, 70, moved=True)
+        self.assertGreater(row["pop"], slide.APPEARED)
+        self.assertEqual(row["stall"], 0)
+
+    def test_nothing_moving_has_no_measures(self):
+        row = slide.seams([self.screen(0)] * 80, 2, 80)
+        self.assertEqual((row["seam"], row["pop"], row["settle"]), (None, None, None))
+
+    def test_bare_is_the_screen_showing_neither_workspaces_windows(self):
+        a, d, wall = slide.COLOURS[0], slide.OTHERS[0], (12, 28, 54)
+
+        def frame(rows_a, rows_bare=0):
+            """Window D's workspace from the top, then bare wallpaper, then window A's."""
+            rows_d = slide.H - rows_a - rows_bare
+            return [d] * (slide.W * rows_d) + [wall] * (slide.W * rows_bare) + [a] * (slide.W * rows_a)
+        whole = [frame(slide.H)] * 3 + [frame(slide.H - 6 * k) for k in range(1, 9)] + [frame(0)] * 70
+        self.assertEqual(slide.measure(whole, 2, 80, 1.0, 1.0)["bare"], 0)
+        holed = [frame(slide.H)] * 3 + [frame(slide.H - 6 * k, 12 if k == 4 else 0) for k in range(1, 9)] + [frame(0)] * 70
+        self.assertEqual(slide.measure(holed, 2, 80, 1.0, 1.0)["bare"], round(100 * 12 / slide.H))
+        self.assertIsNone(slide.measure(whole, 2, 80, 1.0)["bare"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,36 @@
+# The rest of what slides between workspaces, with windows on workspace 4 too (run.sh's OTHER=4): a workspace two
+# away, `workspace prev` and `next`, a second switch while the first still slides, and `move-window-to-workspace
+# --follow`. Workspaces 3, 4 and 5 must be empty. Needs `[animations] workspace-switch = 'slide'`, which `anim.sh
+# slide-more` sets. slide.py measures each line that switches. Starts as scenario.txt does: three half-width columns
+# A B C on workspace 5, A focused.
+sleep 0.5
+# Something the recording can be matched to the trace by: the strip scrolls.
+focus right
+sleep 0.9
+focus left
+sleep 0.9
+# Once each way first, so every later switch slides to an image taken on screen.
+workspace 4
+sleep 1.2
+workspace 5
+sleep 1.2
+# Two away, to a workspace with no windows and back: one slide, not one for each workspace passed.
+workspace 3
+sleep 1.2
+workspace 5
+sleep 1.2
+# By direction, as Alt-K and Alt-J.
+workspace prev
+sleep 1.2
+workspace next
+sleep 1.2
+# A second switch while the first still slides: away and back before it is over.
+workspace 4
+sleep 0.08
+workspace 5
+sleep 1.4
+# Taking the focused window along, and bringing it back: it is in the picture slid to.
+move-window-to-workspace 4 --follow
+sleep 1.4
+move-window-to-workspace 5 --follow
+sleep 1.4

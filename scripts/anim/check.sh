@@ -3,6 +3,8 @@
 # Usage: scripts/anim/check.sh [runs of each under each condition, default 3]
 # Takes over the screen for about 25 seconds a run, 36 runs by default, a quarter of an hour (workspace 5, which
 # must be empty); don't touch the mouse or keyboard meanwhile. Afterwards the scuttle that was running before is started again.
+# Then it records this build sliding between workspaces (anim.sh's slide, slide-windows and slide-more, two minutes
+# more; workspaces 3 and 4 must be empty too) and fails on what slide.py fails. SLIDES="" skips that, or names others.
 #
 # HEAD_APP: the build to check. Default: build/scuttle.app, bundled here first, signed with your Developer ID so the
 #   Accessibility grant carries over.
@@ -64,5 +66,12 @@ failed=0
 for condition in $conditions; do
   echo "== $condition"
   python3 "$here/check.py" --base "$out/base-${condition/:/-}"-[0-9]* --head "$out/head-${condition/:/-}"-[0-9]* || failed=1
+done
+# The slide between workspaces is held to what must not happen (slide.py: a flash, a seam, a pop, a cut, a refused
+# switch), not to the release: this build alone, once each. A slide that had got worse went out in a release while
+# only the glides were checked.
+for animation in ${SLIDES-slide slide-windows slide-more}; do
+  echo "== $animation"
+  HEAD_APP="$HEAD_APP" OUT="$out/$animation" "$here/anim.sh" "$animation" 1 || failed=1
 done
 exit $failed
