@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22
 
 - With `workspace-switch = 'slide'`, windows keep their shadows while a workspace slides. Before, the shadows went out as the slide began and came back as it ended, so the wallpaper in the gaps and scuttle's borders flashed lighter for as long as the slide lasted. The slide also starts about 30 ms sooner after the key.
 - With `workspace-switch = 'slide'`, `move-window-to-workspace --follow` slides to the workspace with the window already in its column. Before, the slide showed the workspace as it was before the window came, and the window appeared when the slide ended. The slide now starts about 80 ms later after this command, while the picture with the window is made. A workspace you moved a window to without following also shows that window when you later slide to it.
