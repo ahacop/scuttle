@@ -32,8 +32,10 @@ final class AppState {
     private(set) var coordinator: Coordinator?
     /// The journal of original frames that disable, quit and `scuttle recover` restore.
     let recovery = Recovery()
-    private let hooks = Hooks()
-    private let hoverFocus = HoverFocus()
+    /// `overview`'s panel.
+    private(set) lazy var overview = Overview(displays: displays, numbers: numbers, hotkeys: hotkeys) { [unowned self] in coordinator }
+    private lazy var hooks = Hooks(displays: displays, numbers: numbers) { [unowned self] in config.hooks }
+    private lazy var hoverFocus = HoverFocus(displays: displays) { [unowned self] in coordinator }
     private let swipeFocus: SwipeFocus
     private var watcher: ConfigWatcher?
 
@@ -69,7 +71,7 @@ final class AppState {
         // Once the windows are known, so each workspace's windows move with it, and before the hooks, which
         // report workspace numbers.
         numbers.arrange()
-        hooks.start()
+        hooks.start(coordinator: coordinator)
         hoverFocus.update(config: config.focusFollowsMouse)
         swipeFocus.update(config: config.swipe)
     }

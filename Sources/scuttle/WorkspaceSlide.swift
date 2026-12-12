@@ -45,7 +45,12 @@ final class WorkspaceSlide {
     /// How long after its slide a panel waits for the switch to land before it is taken away regardless.
     private static let landingGrace: TimeInterval = 1
 
-    private var config: Animations { AppState.shared.config.animations }
+    /// What `start` hands over: the displays, the coordinator and `[animations]` as it is now. Until then no
+    /// switch slides.
+    private var displays: DisplayModel?
+    private var tiling: () -> Coordinator? = { nil }
+    private var animations: () -> Animations = { Animations() }
+    private var config: Animations { animations() }
     private var duration: TimeInterval { Double(config.durationMs) / 1000 }
     /// How long the slide itself takes: a display's height in the time a window glides a column's width was too
     /// fast to follow.
@@ -53,12 +58,15 @@ final class WorkspaceSlide {
 
     /// Whether workspace switches slide, Screen Recording aside.
     var isOn: Bool {
-        config.workspaceSwitch == .slide && AppState.shared.coordinator?.animates == true
+        config.workspaceSwitch == .slide && tiling()?.animates == true
     }
 
     /// Follows the displays from here on, saving each desktop's image once it settles on screen. Call once.
-    func start() {
-        AppState.shared.displays.observeAfterUpdates { [weak self] model in self?.displaysChanged(model) }
+    func start(displays: DisplayModel, coordinator: @escaping () -> Coordinator?, animations: @escaping () -> Animations) {
+        self.displays = displays
+        tiling = coordinator
+        self.animations = animations
+        displays.observeAfterUpdates { [weak self] model in self?.displaysChanged(model) }
         EventHub.shared.subscribe { [weak self] event in
             switch event.kind {
             case .windowCreate, .windowDestroy, .windowClose, .windowHide, .windowUnhide, .windowMove, .windowResize:
@@ -66,12 +74,12 @@ final class WorkspaceSlide {
             default: break
             }
         }
-        displaysChanged(AppState.shared.displays)
+        displaysChanged(displays)
     }
 
     /// Picks up a config change: turned on, the desktops on screen are saved; turned off, the images are dropped.
     func update() {
-        displaysChanged(AppState.shared.displays)
+        if let displays { displaysChanged(displays) }
     }
 
     /// The Space a display is headed to while its slide waits for the image to slide out.
@@ -305,12 +313,12 @@ final class WorkspaceSlide {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.save(space, on: uuid) }
             return
         }
-        guard let display = AppState.shared.displays.display(uuid),
+        guard let display = displays?.display(uuid),
               display.currentSpaceID == space, let source = sources[display.id] else { return }
         capture(source, area: display.visibleArea, of: display) { [weak self] image in
             // A slide that started meanwhile may have its panel in the image.
             guard let self, let image, flights[uuid] == nil,
-                  AppState.shared.displays.display(uuid)?.currentSpaceID == space else { return }
+                  displays?.display(uuid)?.currentSpaceID == space else { return }
             keep(image, for: space)
         }
     }
@@ -335,7 +343,7 @@ final class WorkspaceSlide {
 
     /// Desktops that settled before the displays could be captured are saved now.
     private func displaysChangedAfterSources() {
-        for display in AppState.shared.displays.displays where display.isDesktop(display.currentSpaceID) {
+        for display in displays?.displays ?? [] where display.isDesktop(display.currentSpaceID) {
             if images[display.currentSpaceID] == nil { save(display.currentSpaceID, on: display.uuid) }
         }
         composeUnseen()
@@ -347,7 +355,7 @@ final class WorkspaceSlide {
     /// will be. scuttle's borders are left out. An image taken on screen replaces it.
     private func composeUnseen() {
         guard !composing else { return composeAgain = true }
-        var unseen = AppState.shared.displays.displays.flatMap { display in
+        var unseen = (displays?.displays ?? []).flatMap { display in
             display.desktops.filter { $0 != display.currentSpaceID && needsComposing($0) }.map { ($0, display) }
         }
         guard !unseen.isEmpty else { return }
@@ -393,7 +401,7 @@ final class WorkspaceSlide {
 
     /// The windows drawn into a desktop's image: all on its Space but scuttle's borders.
     private func windows(of space: SpaceID) -> [WindowID] {
-        spaceWindows(space, includingMinimized: false).filter { AppState.shared.coordinator?.isBorderWindow($0) != true }
+        spaceWindows(space, includingMinimized: false).filter { tiling()?.isBorderWindow($0) != true }
     }
 
     /// No image, or one that was put together, or one taken before a window was moved to or from the desktop.
@@ -440,7 +448,7 @@ final class WorkspaceSlide {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
         context.draw(background, in: CGRect(x: 0, y: 0, width: background.width, height: background.height))
         // Tiled windows where scuttle will put them as the workspace shows, the rest where they are.
-        let planned = AppState.shared.coordinator?.plannedFrames(on: space) ?? [:]
+        let planned = tiling()?.plannedFrames(on: space) ?? [:]
         let shown = windows(of: space).sorted { rank[$0, default: .max] > rank[$1, default: .max] }
         for id in shown {
             let frame = planned[id] ?? windowInfo(id).frame

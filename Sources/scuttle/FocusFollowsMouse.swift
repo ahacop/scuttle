@@ -13,6 +13,10 @@ import ScuttlePrivate
 // they are now, the one under the pointer against the one at the spot where it parked, so windows sliding or
 // retiling under a still pointer never count. Main thread only.
 final class HoverFocus {
+    private let displays: DisplayModel
+    private let switcher: SpaceSwitcher
+    /// The coordinator, once Accessibility is granted and there is one.
+    private let tiling: () -> Coordinator?
     private var config = FocusFollowsMouse()
     private let tap = EventTap(name: "focus-follows-mouse", mask: CGEventMask(1 << CGEventType.mouseMoved.rawValue),
                                listenOnly: true)
@@ -36,12 +40,18 @@ final class HoverFocus {
     private let ownActivationWindow: UInt64 = 300_000_000
     private let minimumMove: CGFloat = 2
 
+    init(displays: DisplayModel, switcher: SpaceSwitcher = .shared, coordinator: @escaping () -> Coordinator?) {
+        self.displays = displays
+        self.switcher = switcher
+        tiling = coordinator
+    }
+
     /// Starts or stops the tap for this config. Called at startup and on every config load.
     func update(config: FocusFollowsMouse) {
         self.config = config
         if !observing {
             observing = true
-            AppState.shared.displays.observe { [weak self] _ in self?.noteSpaces() }
+            displays.observe { [weak self] _ in self?.noteSpaces() }
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                               object: nil, queue: .main) { [weak self] note in
                 guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
@@ -90,14 +100,14 @@ final class HoverFocus {
             guard under != windows.window(at: parked) else { return cancel() }
             parkedAt = nil
         }
-        guard let id = hoverable(under), id != AppState.shared.coordinator?.focusedWindow else { return cancel() }
+        guard let id = hoverable(under), id != tiling()?.focusedWindow else { return cancel() }
         let spaces = currentSpaces()
         dwell.schedule(after: Double(config.delayMs) / 1000) { [weak self] in self?.fire(id, spaces) }
     }
 
     private func fire(_ id: WindowID, _ spaces: [SpaceID]) {
         guard let point = pointerLocation, currentSpaces() == spaces,
-              hoverable(OnScreenWindows().window(at: point)) == id, let coordinator = AppState.shared.coordinator,
+              hoverable(OnScreenWindows().window(at: point)) == id, let coordinator = tiling(),
               id != coordinator.focusedWindow else { return }
         ownActivation = (coordinator.model.windows[id]?.pid ?? 0, uptime())
         coordinator.focus(id)
@@ -116,9 +126,9 @@ final class HoverFocus {
 
     /// The window under the pointer, if it is tracked and hover may focus it now.
     private func hoverable(_ under: WindowID?) -> WindowID? {
-        guard let coordinator = AppState.shared.coordinator, coordinator.laysOut, !leftMouseButtonDown,
+        guard let coordinator = tiling(), coordinator.laysOut, !leftMouseButtonDown,
               let id = under, coordinator.isManaged(id),
-              !SpaceSwitcher.shared.switching else { return nil }
+              !switcher.switching else { return nil }
         // A dialog, sheet or alert has keyboard focus when the front app's focused window is one scuttle has not
         // placed although it is on a current Space. Hover leaves it alone: focusing another window would bury
         // the dialog behind its app. An unplaced window on another Space (the front app's window after a
@@ -132,7 +142,7 @@ final class HoverFocus {
 
     /// Every display's current Space, read fresh.
     private func currentSpaces() -> [SpaceID] {
-        AppState.shared.displays.displays.map { shownSpace(onDisplay: $0.uuid) }
+        displays.displays.map { shownSpace(onDisplay: $0.uuid) }
     }
 
     /// A Space change since the last look cancels any hover and parks it.

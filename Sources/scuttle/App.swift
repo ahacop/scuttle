@@ -62,7 +62,9 @@ final class ScuttleApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppState.shared.startCoordinator()
         if let windows = AppState.shared.coordinator?.model { ActivationFollower.noteGoneWindows(in: windows) }
         AppState.shared.numbers.start()
-        WorkspaceSlide.shared.start()
+        let state = AppState.shared
+        WorkspaceSlide.shared.start(displays: state.displays, coordinator: { state.coordinator },
+                                    animations: { state.config.animations })
         AppState.shared.numbers.observe { [weak self] _ in self?.refresh() }
         AppState.shared.displays.observe { [weak self] _ in self?.refresh() }
         // Nothing publishes the enabled state, the config error or other tilers starting and quitting. Listing

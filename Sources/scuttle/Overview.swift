@@ -12,11 +12,19 @@ import ScuttleIDs
 // key (HotkeyEngine.capture): arrows or h j k l move, Return or space picks, Esc closes. Picking switches to the
 // window's workspace, sliding if `workspace-switch = 'slide'`, and focuses the window. Main thread only.
 final class Overview {
-    static let shared = Overview()
+    private let displays: DisplayModel
+    private let numbers: WorkspaceNumbers
+    private let hotkeys: HotkeyEngine
+    /// The coordinator, once Accessibility is granted and there is one.
+    private let tiling: () -> Coordinator?
 
-    private init() {
+    init(displays: DisplayModel, numbers: WorkspaceNumbers, hotkeys: HotkeyEngine, coordinator: @escaping () -> Coordinator?) {
+        self.displays = displays
+        self.numbers = numbers
+        self.hotkeys = hotkeys
+        tiling = coordinator
         // A Space that changes under it, by a swipe or another app, leaves the rows out of date: it closes.
-        AppState.shared.displays.observe { [weak self] model in
+        displays.observe { [weak self] model in
             guard let self, let shown = display, model.display(shown.uuid)?.currentSpaceID != shown.currentSpaceID
             else { return }
             close()
@@ -67,12 +75,11 @@ final class Overview {
     // MARK: Opening and closing
 
     private func open() -> String {
-        let state = AppState.shared
-        guard let coordinator = state.coordinator, let display = state.displays.focusedDisplay() else {
+        guard let coordinator = tiling(), let display = displays.focusedDisplay() else {
             return "no display to show"
         }
-        let rows = state.numbers.workspaces(on: display).compactMap { n -> OverviewLayout.Row? in
-            guard let space = state.numbers.space(of: n) else { return nil }
+        let rows = numbers.workspaces(on: display).compactMap { n -> OverviewLayout.Row? in
+            guard let space = numbers.space(of: n) else { return nil }
             return OverviewLayout.Row(number: n, space: space, windows: windows(on: space, of: display, coordinator))
         }
         guard !rows.isEmpty else { return "no workspaces on this display" }
@@ -106,7 +113,7 @@ final class Overview {
         Self.addHints(to: base, size: layout.size, scale: scale)
         update(animated: false)
 
-        let fades = AppState.shared.coordinator?.animates == true
+        let fades = coordinator.animates
         panel.alphaValue = fades ? 0 : 1
         panel.orderFrontRegardless()
         if fades {
@@ -116,7 +123,7 @@ final class Overview {
             }
         }
         self.panel = panel
-        state.hotkeys.capture = { [weak self] event in self?.key(event) }
+        hotkeys.capture = { [weak self] event in self?.key(event) }
         capture()
         refresh = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.capture() }
         return "overview of \(rows.count) workspaces"
@@ -192,11 +199,11 @@ final class Overview {
     /// Closes the overview, fading it out unless `animated` is false: a pick closes it at once, as a sliding switch
     /// captures the screen straight away.
     func close(animated: Bool = true) {
-        AppState.shared.hotkeys.capture = nil
+        hotkeys.capture = nil
         refresh?.invalidate()
         refresh = nil
         if let panel {
-            if animated, AppState.shared.coordinator?.animates == true {
+            if animated, tiling()?.animates == true {
                 NSAnimationContext.runAnimationGroup({ context in
                     context.duration = Self.fadeOut
                     panel.animator().alphaValue = 0
@@ -303,8 +310,8 @@ final class Overview {
             _ = Dispatcher.run(.workspace(.number(number)))
             return
         }
-        let focus: () -> Void = { AppState.shared.coordinator?.focus(id) }
-        if AppState.shared.displays.display(display.uuid)?.currentSpaceID == space {
+        let focus: () -> Void = { [tiling] in tiling()?.focus(id) }
+        if displays.display(display.uuid)?.currentSpaceID == space {
             focus()
         } else {
             _ = try? Dispatcher.showWorkspace(number, landed: focus)
@@ -360,7 +367,7 @@ final class Overview {
     }
 
     private func icon(of id: WindowID) -> CGImage? {
-        guard let pid = AppState.shared.coordinator?.model.windows[id]?.pid,
+        guard let pid = tiling()?.model.windows[id]?.pid,
               let icon = NSRunningApplication(processIdentifier: pid)?.icon else { return nil }
         var rect = CGRect(x: 0, y: 0, width: 128, height: 128)
         return icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)

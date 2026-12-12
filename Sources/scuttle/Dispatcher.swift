@@ -89,7 +89,7 @@ enum Dispatcher {
         case .fullscreen:
             return try onWorkspace("fullscreen", window: window) { $0.toggleFullscreen(); return true }
         case .overview:
-            return Overview.shared.toggle()
+            return AppState.shared.overview.toggle()
         case .switchPresetColumnWidth:
             return try onWorkspace("switch-preset-column-width", window: window) { $0.switchPresetColumnWidth() }
         case .maximizeColumn:

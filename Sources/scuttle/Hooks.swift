@@ -1,5 +1,6 @@
 import Foundation
 import ScuttleCommands
+import ScuttleConfig
 import ScuttleIDs
 
 // The config's `[hooks]`: `workspace-changing` when scuttle starts or retargets a switch, `workspace-changed`
@@ -13,36 +14,48 @@ final class Hooks {
     private let pendingFocus = Delayed()
     /// The displays connected when last seen, by UUID.
     private var connected: Set<DisplayID> = []
+    private let displays: DisplayModel
+    private let numbers: WorkspaceNumbers
+    private let switcher: SpaceSwitcher
+    /// The config's `[hooks]` as they are now: a reload changes them.
+    private let hooks: () -> ScuttleConfig.Hooks
 
-    func start() {
-        let state = AppState.shared
-        workspaceHooks = WorkspaceHooks(model: state.displays, numbers: state.numbers,
-                                        switcher: SpaceSwitcher.shared) { [weak self] new, old, i in
-            self?.runWorkspaceHooks(AppState.shared.config.hooks.workspaceChanged, workspace: new, previous: old, display: i)
+    init(displays: DisplayModel, numbers: WorkspaceNumbers, switcher: SpaceSwitcher = .shared,
+         hooks: @escaping () -> ScuttleConfig.Hooks) {
+        self.displays = displays
+        self.numbers = numbers
+        self.switcher = switcher
+        self.hooks = hooks
+    }
+
+    func start(coordinator: Coordinator) {
+        workspaceHooks = WorkspaceHooks(model: displays, numbers: numbers, switcher: switcher) { [weak self] new, old, i in
+            guard let self else { return }
+            runWorkspaceHooks(hooks().workspaceChanged, workspace: new, previous: old, display: i)
         }
-        connected = Set(state.displays.displays.map(\.uuid))
-        state.numbers.onArranged = { [weak self] in self?.arranged() }
-        SpaceSwitcher.shared.onTarget = { [weak self] uuid, target in self?.switchTargeted(uuid, target) }
-        state.coordinator?.onFocusChange = { [weak self] in self?.focusChanged() }
-        run(state.config.hooks.startup)
+        connected = Set(displays.displays.map(\.uuid))
+        numbers.onArranged = { [weak self] in self?.arranged() }
+        switcher.onTarget = { [weak self] uuid, target in self?.switchTargeted(uuid, target) }
+        coordinator.onFocusChange = { [weak self] in self?.focusChanged() }
+        run(hooks().startup)
     }
 
     /// Reports displays that came or went once the workspaces have moved to the displays now present, which
     /// waits for the displays to settle.
     private func arranged() {
-        let now = Set(AppState.shared.displays.displays.map(\.uuid))
+        let now = Set(displays.displays.map(\.uuid))
         guard now != connected else { return }
         let previous = connected.count
         connected = now
-        run(AppState.shared.config.hooks.displayChanged, env: ["SCUTTLE_DISPLAYS": "\(now.count)", "SCUTTLE_PREV_DISPLAYS": "\(previous)"])
+        run(hooks().displayChanged, env: ["SCUTTLE_DISPLAYS": "\(now.count)", "SCUTTLE_PREV_DISPLAYS": "\(previous)"])
     }
 
     /// Announces where a scuttle switch is going before it lands, so a bar can show it at once.
     private func switchTargeted(_ uuid: DisplayID, _ target: SpaceID) {
-        let displays = AppState.shared.displays.displays
+        let displays = displays.displays
         guard let i = displays.firstIndex(where: { $0.uuid == uuid }) else { return }
-        let workspace = AppState.shared.numbers.label(of: target)
-        runWorkspaceHooks(AppState.shared.config.hooks.workspaceChanging, workspace: workspace, previous: number(displays[i]), display: i)
+        let workspace = numbers.label(of: target)
+        runWorkspaceHooks(hooks().workspaceChanging, workspace: workspace, previous: number(displays[i]), display: i)
     }
 
     /// Runs workspace hooks with the numbers `exec-and-forget` passes on; `display` is 0-based.
@@ -51,11 +64,11 @@ final class Hooks {
     }
 
     private func focusChanged() {
-        pendingFocus.schedule(after: 0.05) { run(AppState.shared.config.hooks.focusChanged) }
+        pendingFocus.schedule(after: 0.05) { [weak self] in self.map { run($0.hooks().focusChanged) } }
     }
 
     private func number(_ display: Display) -> String {
-        AppState.shared.numbers.label(of: display.currentSpaceID)
+        numbers.label(of: display.currentSpaceID)
     }
 }
 
