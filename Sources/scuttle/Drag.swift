@@ -9,10 +9,11 @@ import ScuttleLayout
 
 extension Coordinator {
     func noteFrameChange(of id: WindowID) {
-        guard !MissionControl.shared.active else { return }
+        // Disabled, scuttle leaves drags alone, and has let go of any that was under way.
+        guard laysOut else { return }
         if dragging == id { return followDrag() }
-        // Only tiled windows have a Space. Disabled, scuttle leaves drags alone.
-        guard enabled, dragging == nil, let key = tiledSpace(of: id), !isAnimating(id), leftMouseButtonDown,
+        // Only tiled windows have a Space.
+        guard dragging == nil, let key = tiledSpace(of: id), !isAnimating(id), leftMouseButtonDown,
               let tile = workspaces[key]?.layout().frames[id] else { return }
         drag = (id, tile)
         followDrag()

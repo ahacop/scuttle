@@ -116,10 +116,8 @@ final class HoverFocus {
 
     /// The window under the pointer, if it is tracked and hover may focus it now.
     private func hoverable(_ under: WindowID?) -> WindowID? {
-        let state = AppState.shared
-        guard state.enabled, !MissionControl.shared.active,
-              !leftMouseButtonDown,
-              let coordinator = state.coordinator, let id = under, coordinator.isManaged(id),
+        guard let coordinator = AppState.shared.coordinator, coordinator.laysOut, !leftMouseButtonDown,
+              let id = under, coordinator.isManaged(id),
               !SpaceSwitcher.shared.switching else { return nil }
         // A dialog, sheet or alert has keyboard focus when the front app's focused window is one scuttle has not
         // placed although it is on a current Space. Hover leaves it alone: focusing another window would bury

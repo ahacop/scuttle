@@ -11,7 +11,7 @@ final class Coordinator {
     let model: WindowModel
     var enabled = true {
         didSet {
-            applier.updateLayoutState(enabled: enabled, overview: MissionControl.shared.active)
+            applier.enter(mode)
             if !enabled { animator.cancel(); cancelDrag(); cancelRefocus() }
             if enabled != oldValue { updateBorders() }
             if enabled, !oldValue {
@@ -20,6 +20,17 @@ final class Coordinator {
             }
         }
     }
+    /// Whose windows are to write now: the layout's, nobody's while macOS presents an overview (Mission Control, App
+    /// Exposé, Show Desktop), or, disabled, only those being put back where scuttle found them. The applier is told
+    /// of every change, and drops the writes of the mode before.
+    var mode: FrameWrites.State {
+        !enabled ? .restoration : MissionControl.shared.active ? .overview : .layout
+    }
+
+    /// Whether scuttle lays windows out now: it is enabled and macOS presents no overview. What acts on windows on
+    /// its own, rather than at a command, asks this.
+    var laysOut: Bool { mode == .layout }
+
     /// When tiling last came back on. Windows that first showed while it was off are left where they are, as
     /// windows open before scuttle started are.
     private(set) var enabledSince = Date.distantPast
@@ -187,7 +198,7 @@ final class Coordinator {
     /// Keep tracking workspaces, but let macOS alone present their windows. Entry invalidates queued writes and
     /// raises too; exit writes the final dirty workspaces once, without replaying their interrupted animations.
     private func overviewChanged() {
-        applier.updateLayoutState(enabled: enabled, overview: MissionControl.shared.active)
+        applier.enter(mode)
         if MissionControl.shared.active {
             animator.cancel()
             cancelDrag()
@@ -200,8 +211,7 @@ final class Coordinator {
 
     /// Apps can move themselves after the write and its retry have finished. Correct that event, not a timer.
     private func recoverFrame(of id: WindowID) {
-        guard enabled, !MissionControl.shared.active,
-              let key = tiledSpace(of: id) else { return }
+        guard laysOut, let key = tiledSpace(of: id) else { return }
         // Scuttle's own writes and the user's drags neither spend nor replenish the correction budget, and come on
         // every frame while a window moves: they are told apart before the layout is worked out and the window
         // server is asked for the frame.
@@ -513,7 +523,7 @@ final class Coordinator {
         refocusCheck.schedule(after: 0.15) { [weak self] in
             guard let self, refocus == request else { return }
             refocus = nil
-            guard enabled, !MissionControl.shared.active, isVisible(space), displays.focusOverride == nil,
+            guard laysOut, isVisible(space), displays.focusOverride == nil,
                   !leftMouseButtonDown,
                   let target = workspaces[space]?.focused, target != id,
                   model.windows[target]?.isNormal == true else { return }
@@ -624,7 +634,7 @@ final class Coordinator {
     /// changed: a click on a tile or Cmd-Tab brings the tile to the front without a layout pass. Nothing is
     /// raised when the stacking is already right, so the reorders it causes end here.
     private func restackFloating() {
-        guard enabled, !MissionControl.shared.active else { return }
+        guard laysOut else { return }
         for display in displays.displays {
             let key = display.currentSpaceID
             guard let workspace = workspaces[key] else { continue }

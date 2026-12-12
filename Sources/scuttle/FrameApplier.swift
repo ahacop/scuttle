@@ -105,8 +105,7 @@ final class FrameApplier {
     /// One lifecycle decision for the shared layout/restoration writer. Disabling invalidates automatic work
     /// and permits intentional restoration; enabled overview rejects all new layout work. Calls already
     /// admitted may finish, but no old frame, completion or raise permit revives across a transition.
-    func updateLayoutState(enabled: Bool, overview: Bool) {
-        let state: FrameWrites.State = !enabled ? .restoration : overview ? .overview : .layout
+    func enter(_ state: FrameWrites.State) {
         if writes.transition(to: state) { scheduler.cancel() }
     }
 
