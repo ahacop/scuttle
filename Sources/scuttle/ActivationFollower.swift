@@ -149,8 +149,8 @@ enum ActivationFollower {
         guard recentFollows.count >= loopFollows else { return }
         pausedUntil = now + loopPause
         let trail = recentFollows.map { String(format: "%.0f ms ago: %@", Double(now - $0.at) / 1_000_000, $0.text) }
-        fputs("\(stamp()) activate: \(recentFollows.count) follows in \(loopWindow / (1_000 * ms)) s look like a loop; "
-            + "not following for \(loopPause / (1_000 * ms)) s\n  " + trail.joined(separator: "\n  ") + "\n", stderr)
+        warn("activate: \(recentFollows.count) follows in \(loopWindow / (1_000 * ms)) s look like a loop; "
+            + "not following for \(loopPause / (1_000 * ms)) s\n  " + trail.joined(separator: "\n  "))
         recentFollows = []
     }
 

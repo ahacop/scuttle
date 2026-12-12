@@ -10,7 +10,7 @@ import ScuttleIDs
 // but `startup`. Main thread only.
 final class Hooks {
     private var workspaceHooks: WorkspaceHooks?
-    private var pendingFocus: DispatchWorkItem?
+    private let pendingFocus = Delayed()
     /// The displays connected when last seen, by UUID.
     private var connected: Set<DisplayID> = []
 
@@ -51,10 +51,7 @@ final class Hooks {
     }
 
     private func focusChanged() {
-        pendingFocus?.cancel()
-        let work = DispatchWorkItem { run(AppState.shared.config.hooks.focusChanged) }
-        pendingFocus = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work)
+        pendingFocus.schedule(after: 0.05) { run(AppState.shared.config.hooks.focusChanged) }
     }
 
     private func number(_ display: Display) -> String {

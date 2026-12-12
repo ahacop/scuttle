@@ -411,16 +411,13 @@ final class WorkspaceSlide {
     private var waiting: [SpaceID: [() -> Void]] = [:]
     /// Desktops whose image was put together rather than taken on screen: put together again when windows change.
     private var composed: Set<SpaceID> = []
-    private var recomposing: DispatchWorkItem?
+    private let recomposing = Delayed()
 
     /// A window opening, closing or moving may have changed a desktop not on screen. Once windows have been still
     /// for a second, its image is put together again.
     private func recomposeSoon() {
         guard isOn, !composed.isEmpty else { return }
-        recomposing?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.composeUnseen() }
-        recomposing = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+        recomposing.schedule(after: 1) { [weak self] in self?.composeUnseen() }
     }
 
     /// `hurried`: a slide is waiting, and the desktop is the one taken last, if there is one.
@@ -501,7 +498,7 @@ final class WorkspaceSlide {
             }
         }
         // `SCUTTLE_SLIDE_CAPTURE=filter` is the way back, to compare with (scripts/anim/README.md).
-        guard ProcessInfo.processInfo.environment["SCUTTLE_SLIDE_CAPTURE"] != "filter" else { return filtered() }
+        guard !Comparison.capturesSlidesThroughFilter else { return filtered() }
         SCScreenshotManager.captureImage(in: area) { image, error in
             if let image, abs(image.width - width) <= 1, abs(image.height - height) <= 1 {
                 // About one in a hundred came back all black, and the workspace being left slid away as a black

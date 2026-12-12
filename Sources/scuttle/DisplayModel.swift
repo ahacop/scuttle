@@ -37,11 +37,11 @@ final class EventHub {
 
     /// With `SCUTTLE_EVENT_LOG` set to a path, every WindowServer event's cost on the main thread is appended there,
     /// for scripts/anim: `event,<time>,<kind>,<ms it waited for the main thread>,<ms handling it took>`.
-    private static let log: FileHandle? = traceFile("SCUTTLE_EVENT_LOG")
+    private static let log = Trace("SCUTTLE_EVENT_LOG")
 
     private static func note(_ kind: UInt32, sent: CFTimeInterval, start: CFTimeInterval) {
         let line = "event,\(sent),\(kind),\((start - sent) * 1000),\((CACurrentMediaTime() - start) * 1000)\n"
-        log?.write(line.data(using: .utf8)!)
+        log?.write(line)
     }
 }
 

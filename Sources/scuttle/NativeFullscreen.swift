@@ -66,7 +66,6 @@ extension Coordinator {
             } ?? false
             log("fullscreen: \(app) window \(wid) " + (left ? "asked to leave native full screen"
                 : element == nil ? "not reachable through Accessibility, left in full screen" : "refused to leave native full screen"))
-            fflush(stdout)
         }
     }
 

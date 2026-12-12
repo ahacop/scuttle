@@ -163,19 +163,19 @@ final class BorderManager {
             let end = CACurrentMediaTime()
             let line = "border,\(start),\((end - start) * 1000),\(work.ids.count),\(work.moved.count),\(work.all),"
                 + "\((focused - start) * 1000),\((end - focused) * 1000)\n"
-            log.write(line.data(using: .utf8)!)
+            log.write(line)
         }
     }
 
     /// Logs other border work, such as a tracker tick, as `<kind>,<time>,<ms>,<count>`.
     static func note(_ kind: String, since start: CFTimeInterval, count: Int) {
         guard let log else { return }
-        log.write("\(kind),\(start),\((CACurrentMediaTime() - start) * 1000),\(count)\n".data(using: .utf8)!)
+        log.write("\(kind),\(start),\((CACurrentMediaTime() - start) * 1000),\(count)\n")
     }
 
     /// With `SCUTTLE_BORDER_LOG` set to a path, each flush's time is appended there, for scripts/anim:
     /// `border,<time>,<ms>,<windows placed>,<windows moved>,<all>`.
-    private static let log: FileHandle? = traceFile("SCUTTLE_BORDER_LOG")
+    private static let log = Trace("SCUTTLE_BORDER_LOG")
 
     /// Borders of windows that only moved follow them. One that needs more than a move is placed in full.
     private func follow(_ ids: Set<WindowID>) {

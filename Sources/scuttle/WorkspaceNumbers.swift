@@ -15,7 +15,7 @@ import ScuttlePrivate
 final class WorkspaceNumbers: WorkspaceNumbering {
     /// Called at the end of every arrangement, once the coordinator has re-read the windows.
     var onArranged: (() -> Void)?
-    private var pending: DispatchWorkItem?
+    private let pending = Delayed()
     /// Spaces this removed, whose `spaceDestroyed` events are not news.
     private var removed: Set<SpaceID> = []
     /// The displays as the last display change left them.
@@ -53,7 +53,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             (knownDisplays, main) = (now, nowMain)
             if !connected.isEmpty { log("displays: connected \(connected.sorted())") }
             if !disconnected.isEmpty { log("displays: disconnected \(disconnected.sorted())") }
-            fflush(stdout)
             if !connected.isEmpty || !disconnected.isEmpty { displaced.displaysChanged() }
             arrangeSoon()
         }
@@ -70,10 +69,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Arranges once things have been quiet for `delay` seconds: the Spaces of a display that just came or went
     /// take a moment to settle in WindowServer, and docking changes several displays in a row.
     func arrangeSoon(after delay: Double = 1) {
-        pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.arrange() }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        pending.schedule(after: delay) { [weak self] in self?.arrange() }
     }
 
     /// Runs the plan's steps until the Spaces match the config. Blocks the main thread while it works; each step
@@ -97,7 +93,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
                 }
             }
         }
-        fflush(stdout)
         guard !topologyPending else { return arrangeSoon() }
         onArranged?()
     }
@@ -184,7 +179,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             // Layout settings go by workspace number, so each Space's are resolved again.
             if AppState.shared.enabled { AppState.shared.coordinator?.reconcile() }
         }
-        fflush(stdout)
     }
 
     /// The displays as the plan sees them, read afresh.

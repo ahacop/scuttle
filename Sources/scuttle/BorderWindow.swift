@@ -71,14 +71,14 @@ final class BorderWindow {
         let order: ScuttleBorderOrder = config.order == .above ? .above : .below
         if look == drawn {
             scuttle_border_move(&border, target.rawValue, window.frame, config.width, order)
-        } else if isShown, let drawn, look == drawn.with(color: color), Self.recolors {
+        } else if isShown, let drawn, look == drawn.with(color: color), Comparison.recolorsBorders {
             // Only the colour changed, as when focus moves: the pieces are redrawn where they are, then placed as
             // for a move.
             let rgba = ScuttleBorderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
             scuttle_border_recolor(&border, window.frame, Int32(window.cornerRadius), rgba, config.width)
             scuttle_border_move(&border, target.rawValue, window.frame, config.width, order)
             self.drawn = look
-        } else if isShown, let drawn, look == drawn.with(size: window.frame.size), tracked != window.frame.size, Self.stretches,
+        } else if isShown, let drawn, look == drawn.with(size: window.frame.size), tracked != window.frame.size, Comparison.stretchesBorders,
                   stretch(to: window, color: color, width: config.width) {
             tracked = window.frame.size
             return false
@@ -125,16 +125,12 @@ final class BorderWindow {
         if look != drawn {
             let sizeOnly = drawn.map { $0.cornerRadius == look.cornerRadius && $0.color == look.color && $0.width == look.width } ?? false
             let rgba = ScuttleBorderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
-            if sizeOnly, Self.stretches, follow(window, rgba, config.width, in: transaction) { return }
+            if sizeOnly, Comparison.stretchesBorders, follow(window, rgba, config.width, in: transaction) { return }
             scuttle_border_redraw_shape(&border, window.frame, radius, rgba, config.width, sizeOnly)
             drawn = look
         }
         _ = scuttle_border_transaction_follow(transaction, &border, window.frame, radius, config.width)
     }
-
-    /// `SCUTTLE_BORDER_STRETCH=0` redraws a border for every new size of its window, as before, for comparing with
-    /// scripts/anim.
-    private static let stretches = ProcessInfo.processInfo.environment["SCUTTLE_BORDER_STRETCH"] != "0"
 
     /// Follows a window that only moved: the border keeps its shape, Space and place in the stacking, so it is moved
     /// without being redrawn or re-ordered. False if it needs `update` instead: it is hidden, or the window has a new
@@ -154,10 +150,6 @@ final class BorderWindow {
 
     // JankyBorders sets the resolution once, at creation; a display change gets a new window.
     // Widths and radii stay in points; the resolution alone decides the pixels.
-    /// `SCUTTLE_BORDER_RECOLOR=0` reshapes and places a border for a new colour as for a new size, as before, for
-    /// comparing with scripts/anim.
-    private static let recolors = ProcessInfo.processInfo.environment["SCUTTLE_BORDER_RECOLOR"] != "0"
-
     private func recreate(scale: Double) {
         scuttle_border_destroy(&border)
         created = scuttle_border_create(&border, scale)

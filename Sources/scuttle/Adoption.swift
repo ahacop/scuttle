@@ -44,7 +44,6 @@ extension Coordinator {
             } else {
                 log("adopt: moved new window \(window.id) of \(window.appName ?? "?") from display \(current.id) to the focused display \(display.id)")
             }
-            fflush(stdout)
             // Re-reads its Space and tracks it there, or where it was if the move failed.
             windowMoved(window.id)
             if refusal == nil { focus(window.id) }

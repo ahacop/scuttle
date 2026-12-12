@@ -144,9 +144,10 @@ final class FrameApplier {
 
     /// Raise overlapping windows into the layout's order if they are not, as `apply` does after writing. Skipped
     /// when a newer pass includes any of the layout's windows, or overview/cancellation interrupted it.
-    func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, floating: [WindowID: CGRect] = [:]) {
+    func raiseIntoOrder(_ pass: Coordinator.Pass) {
         guard let permit = writes.permit else { return }
-        raiseIntoOrder(layout, pids: pids, front: front, floating: floating, pass: passes.begin(layout.order), permit: permit)
+        raiseIntoOrder(pass.layout, pids: pass.pids, front: pass.front, floating: pass.floating,
+                       pass: passes.begin(pass.layout.order), permit: permit)
     }
 
     private func raiseIntoOrder(_ layout: Layout, pids: [WindowID: pid_t], front: WindowID?, floating: [WindowID: CGRect],
@@ -310,13 +311,11 @@ final class FrameApplier {
 
     /// With `SCUTTLE_AX_LOG` set to a path, each frame write's duration is appended there, for scripts/anim:
     /// `ax,<time>,<kind>,<ms>`.
-    private static let axLog: FileHandle? = traceFile("SCUTTLE_AX_LOG")
-    private static let axLogLock = NSLock()
+    private static let axLog = Trace("SCUTTLE_AX_LOG")
 
     private static func trace(_ kind: String, _ start: CFTimeInterval) {
         guard let axLog else { return }
-        let line = "ax,\(start),\(kind),\((CACurrentMediaTime() - start) * 1000)\n"
-        axLogLock.withLock { axLog.write(line.data(using: .utf8)!) }
+        axLog.write("ax,\(start),\(kind),\((CACurrentMediaTime() - start) * 1000)\n")
     }
 
     private func frame(_ element: AXUIElement) -> (CGRect?, AXError) {

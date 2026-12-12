@@ -17,3 +17,27 @@ func waitUntil(_ seconds: Double, _ condition: () -> Bool) -> Bool {
 func onMain<T>(_ body: () -> T) -> T {
     Thread.isMainThread ? body() : DispatchQueue.main.sync(execute: body)
 }
+
+/// One piece of work due later on the main queue: what waits for things to go quiet before it acts. Scheduling it
+/// again puts off and replaces the work still waiting, so of a burst of calls only the last one's runs. Main thread
+/// only.
+final class Delayed {
+    private var work: DispatchWorkItem?
+
+    /// Runs `body` after `seconds`, in place of any work still waiting.
+    func schedule(after seconds: Double, _ body: @escaping () -> Void) {
+        work?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.work = nil
+            body()
+        }
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// Drops the work still waiting, if any.
+    func cancel() {
+        work?.cancel()
+        work = nil
+    }
+}

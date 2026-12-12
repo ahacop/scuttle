@@ -20,10 +20,28 @@ func log(_ message: String) {
     fflush(stdout)
 }
 
-/// The file an environment variable names, emptied and open for writing: where a `SCUTTLE_*_LOG` trace goes.
-/// Nil when the variable is not set.
-func traceFile(_ variable: String) -> FileHandle? {
-    guard let path = ProcessInfo.processInfo.environment[variable] else { return nil }
-    FileManager.default.createFile(atPath: path, contents: nil)
-    return FileHandle(forWritingAtPath: path)
+/// A stamped line on standard error, where what went wrong goes when its timing matters.
+func warn(_ message: String) {
+    fputs("\(stamp()) \(message)\n", stderr)
+}
+
+/// A `SCUTTLE_*_LOG` trace for scripts/anim: lines appended to the file an environment variable names, emptied when
+/// the trace is made. There is none when the variable is not set, so callers make their lines only for a trace that
+/// is on. Written from any thread.
+final class Trace: @unchecked Sendable {
+    private let file: FileHandle
+    private let lock = NSLock()
+
+    init?(_ variable: String) {
+        guard let path = ProcessInfo.processInfo.environment[variable] else { return nil }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return nil }
+        self.file = file
+    }
+
+    /// Appends `lines`, each ending in a newline already.
+    func write(_ lines: String) {
+        let data = Data(lines.utf8)
+        lock.withLock { file.write(data) }
+    }
 }

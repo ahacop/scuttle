@@ -58,7 +58,7 @@ final class Coordinator {
     /// Kept apart from `tracked`: a window can be minimized before the coordinator takes note of it.
     private var minimizedIDs: Set<WindowID> = []
     /// The check that focuses another window after the focused one closed or was minimized. See `scheduleRefocus`.
-    private var refocusCheck: DispatchWorkItem?
+    private let refocusCheck = Delayed()
     private var refocus: FocusRepair?
 
     init(displays: DisplayModel, config: Config, applier: FrameApplier = FrameApplier(),
@@ -139,7 +139,7 @@ final class Coordinator {
     private func updateBorders() {
         if enabled, config.borders.enabled {
             borders = borders ?? BorderManager(config: config.borders, model: model, displays: displays.displays,
-                                               isAnimating: Self.borderTracking ? { [unowned self] id in animator.isAnimating(id) } : { _ in false },
+                                               isAnimating: Comparison.tracksBorders ? { [unowned self] id in animator.isAnimating(id) } : { _ in false },
                                                decorates: { [windowFacts] window, config in windowFacts.decorates(window, config: config) })
             borders?.update(config: config.borders)
         } else {
@@ -486,8 +486,7 @@ final class Coordinator {
     }
 
     private func clearRefocus() {
-        refocusCheck?.cancel()
-        refocusCheck = nil
+        refocusCheck.cancel()
         refocus = nil
     }
 
@@ -511,9 +510,8 @@ final class Coordinator {
         guard let id = request.leaving.id, let space = request.leaving.space, dragging == nil, !leftMouseButtonDown,
               let successor = workspaces[space]?.focused, successor != id else { return }
         refocus = request
-        let check = DispatchWorkItem { [weak self] in
+        refocusCheck.schedule(after: 0.15) { [weak self] in
             guard let self, refocus == request else { return }
-            refocusCheck = nil
             refocus = nil
             guard enabled, !MissionControl.shared.active, isVisible(space), displays.focusOverride == nil,
                   !leftMouseButtonDown,
@@ -525,8 +523,6 @@ final class Coordinator {
             log("focus: \(id) left Space \(space), focused \(target)")
             focus(target)
         }
-        refocusCheck = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150), execute: check)
     }
 
     /// The workspace of a user Space, numbered or not, created on first use. Nil for full-screen Spaces.
@@ -579,16 +575,12 @@ final class Coordinator {
         guard var workspace = workspaces[key] else { return }
         setSizeLimits(&workspace)
         workspaces[key] = workspace
-        // A window being dragged stays under the pointer: neither written back to its tile nor raised. With no
-        // front, the applier raises nothing of its app, which would take focus from it.
-        let layout = workspace.layout().excluding(dragging)
-        let front = workspace.focused == dragging ? nil : workspace.focused
-        let floating = floatingFrames(on: key)
-        let pids = Dictionary(uniqueKeysWithValues: (layout.order + floating.keys).compactMap { id in model.windows[id].map { (id, $0.pid) } })
+        let pass = pass(over: workspace, floating: floatingFrames(on: key))
+        let (layout, pids) = (pass.layout, pass.pids)
         let write = { [weak self] in
             guard let self, self.enabled, let permit = self.applier.permit else { return }
             applying[key, default: 0] += 1
-            applier.apply(layout, pids: pids, front: front, floating: floating) { [weak self] results in
+            applier.apply(layout, pids: pids, front: pass.front, floating: pass.floating) { [weak self] results in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     let remaining = self.applying[key, default: 0] - 1
@@ -607,7 +599,7 @@ final class Coordinator {
         }
         guard animates, motion == .glide else { return write() }
         // Stacking first, so a window coming to the front slides in on top.
-        applier.raiseIntoOrder(layout, pids: pids, front: front, floating: floating)
+        applier.raiseIntoOrder(pass)
         let starts = Dictionary(uniqueKeysWithValues: layout.order.compactMap { id in model.windows[id].map { (id, $0.frame) } })
         animator.animate(key, from: starts, to: layout.frames, pids: pids, then: write)
     }
@@ -638,11 +630,27 @@ final class Coordinator {
             guard let workspace = workspaces[key] else { continue }
             let floating = floatingFrames(on: key)
             guard !floating.isEmpty else { continue }
-            let layout = workspace.layout().excluding(dragging)
-            let pids = Dictionary(uniqueKeysWithValues: (layout.order + floating.keys).compactMap { id in model.windows[id].map { (id, $0.pid) } })
-            applier.raiseIntoOrder(layout, pids: pids, front: workspace.focused == dragging ? nil : workspace.focused,
-                                   floating: floating)
+            applier.raiseIntoOrder(pass(over: workspace, floating: floating))
         }
+    }
+
+    /// What a pass over a workspace hands the applier: the layout to write and raise into, the floating windows kept
+    /// above it, and every one's owner.
+    struct Pass {
+        let layout: Layout
+        /// The window the layout puts on top.
+        let front: WindowID?
+        let floating: [WindowID: CGRect]
+        let pids: [WindowID: pid_t]
+    }
+
+    /// A window being dragged stays under the pointer: neither written back to its tile nor raised. With no front,
+    /// the applier raises nothing of its app, which would take focus from it.
+    private func pass(over workspace: Workspace, floating: [WindowID: CGRect]) -> Pass {
+        let layout = workspace.layout().excluding(dragging)
+        let owners = (layout.order + floating.keys).compactMap { id in model.windows[id].map { (id, $0.pid) } }
+        return Pass(layout: layout, front: workspace.focused == dragging ? nil : workspace.focused, floating: floating,
+                    pids: Dictionary(uniqueKeysWithValues: owners))
     }
 
     /// Whether passes glide windows to their tiles.
@@ -653,10 +661,6 @@ final class Coordinator {
 
     /// Whether scuttle is gliding the window to its tile right now.
     func isAnimating(_ id: WindowID) -> Bool { animator.isAnimating(id) }
-
-    /// Whether moving windows' borders are tracked frame by frame. `SCUTTLE_NO_BORDER_TRACKING` turns it off, for
-    /// comparing with scripts/anim.
-    static let borderTracking = ProcessInfo.processInfo.environment["SCUTTLE_NO_BORDER_TRACKING"] == nil
 
     /// The windows scuttle is gliding to their tiles right now.
     var animatingWindows: [WindowID] { animator.animating }

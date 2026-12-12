@@ -80,7 +80,7 @@ final class BorderTracker: NSObject {
     /// placed a frame behind. And a border commit at the very start of the frame had the apps answer their own writes
     /// later (scripts/anim: 1.84 ms a write instead of 1.4), which showed as windows stalling. Half a frame in, borders
     /// were closer to their windows under every condition recorded and windows stalled no more than before (issue 25).
-    private static let delay = min(max(ProcessInfo.processInfo.environment["SCUTTLE_TRACK_DELAY"].flatMap(Double.init) ?? 0.5, 0), 0.85)
+    private static let delay = Comparison.borderTrackDelay
     /// Whether a delayed placement is on its way, so a late one is not followed at once by the next frame's.
     private var placing = false
 

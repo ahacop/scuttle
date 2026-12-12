@@ -175,9 +175,9 @@ final class SpaceSwitcher {
                     flight.posted = nil
                     flights[uuid] = flight
                 } else if lost || stopped {
-                    fputs(lost
-                        ? "\(stamp()) switch: the move to Space \(posted) on display \(uuid) never left Space \(current); taking it as lost\n"
-                        : "\(stamp()) switch: the slide to Space \(posted) on display \(uuid) stopped on Space \(current)\n", stderr)
+                    warn(lost
+                        ? "switch: the move to Space \(posted) on display \(uuid) never left Space \(current); taking it as lost"
+                        : "switch: the slide to Space \(posted) on display \(uuid) stopped on Space \(current)")
                     flight.posted = nil
                     flight.postedFrom = nil
                     flight.slideOverAt = nil
@@ -196,7 +196,7 @@ final class SpaceSwitcher {
                 // A timeout cannot revoke an event already sent to Dock. Retire only the logical request;
                 // keep the pending destination, so neither a new request nor a late landing can replay it.
                 flights[uuid]!.request = nil
-                fputs("\(stamp()) switch: gave up on Space \(request.target); waiting for pending Space \(posted) on display \(uuid)\n", stderr)
+                warn("switch: gave up on Space \(request.target); waiting for pending Space \(posted) on display \(uuid)")
                 onSettled?(uuid)
             }
         }

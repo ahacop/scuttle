@@ -28,7 +28,7 @@ final class HoverFocus {
     /// The app hover last activated itself, and when, so that activation does not park hover.
     private var ownActivation: (pid: pid_t, at: UInt64)?
     private var lastSpaces: [SpaceID] = []
-    private var dwell: DispatchWorkItem?
+    private let dwell = Delayed()
     private var observing = false
 
     private let throttle: UInt64 = 50_000_000
@@ -92,14 +92,10 @@ final class HoverFocus {
         }
         guard let id = hoverable(under), id != AppState.shared.coordinator?.focusedWindow else { return cancel() }
         let spaces = currentSpaces()
-        let work = DispatchWorkItem { [weak self] in self?.fire(id, spaces) }
-        dwell?.cancel()
-        dwell = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(config.delayMs), execute: work)
+        dwell.schedule(after: Double(config.delayMs) / 1000) { [weak self] in self?.fire(id, spaces) }
     }
 
     private func fire(_ id: WindowID, _ spaces: [SpaceID]) {
-        dwell = nil
         guard let point = pointerLocation, currentSpaces() == spaces,
               hoverable(OnScreenWindows().window(at: point)) == id, let coordinator = AppState.shared.coordinator,
               id != coordinator.focusedWindow else { return }
@@ -155,8 +151,7 @@ final class HoverFocus {
     }
 
     private func cancel() {
-        dwell?.cancel()
-        dwell = nil
+        dwell.cancel()
     }
 }
 

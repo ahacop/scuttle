@@ -12,13 +12,11 @@ enum FocusRead {
     private static var generation = 0
     /// How long a read stands for the next one.
     private static let shared: CFTimeInterval = 0.005
-    /// `SCUTTLE_FOCUS_SHARE=0` asks every time, as before, for comparing with scripts/anim.
-    private static let shares = ProcessInfo.processInfo.environment["SCUTTLE_FOCUS_SHARE"] != "0"
 
     /// The front app's frontmost document window on a current Space, 0 if none.
     static func window() -> WindowID? {
         let now = CACurrentMediaTime()
-        if shares, let last, last.generation == generation, now - last.at <= shared { return last.id }
+        if Comparison.sharesFocusReads, let last, last.generation == generation, now - last.at <= shared { return last.id }
         let id = frontDocumentWindow()
         last = (id, CACurrentMediaTime(), generation)
         return id
