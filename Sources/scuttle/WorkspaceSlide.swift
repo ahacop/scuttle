@@ -367,7 +367,7 @@ final class WorkspaceSlide {
             let known = Set(content?.windows.map(\.windowID) ?? [])
             let needed = hurried.flatMap { windows(of: $0.0) }.map(\.rawValue)
             if hurried.isEmpty || content == nil || !known.isSuperset(of: needed) {
-                content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                content = await ScreenCapture.content()
                 listed = content
             }
             guard let content else { return log("slide: listing windows to put workspaces together failed") }
@@ -429,15 +429,9 @@ final class WorkspaceSlide {
         var desktop = hurried ? desktops[display.id] : nil
         if desktop?.width != Int(area.width * scale) || desktop?.height != Int(area.height * scale) { desktop = nil }
         if desktop == nil {
-            // Below every window: the wallpaper, desktop icons and widgets.
-            let below = content.windows.filter { $0.isOnScreen && $0.windowLayer < 0 }
-            let configuration = SCStreamConfiguration()
-            configuration.sourceRect = Self.sourceRect(area, in: display.frame)
-            configuration.width = Int(area.width * scale)
-            configuration.height = Int(area.height * scale)
-            configuration.showsCursor = false
-            desktop = try? await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: source, including: below), configuration: configuration)
+            let configuration = ScreenCapture.configuration(width: Int(area.width * scale), height: Int(area.height * scale),
+                                                            sourceRect: Self.sourceRect(area, in: display.frame))
+            desktop = await ScreenCapture.desktop(of: source, in: content, configuration: configuration)
             desktops[display.id] = desktop
         }
         guard let background = desktop,
@@ -455,12 +449,7 @@ final class WorkspaceSlide {
             // none.
             var image = scuttle_window_image(id.rawValue)
             if image == nil, let window = byID[id.rawValue] {
-                let single = SCStreamConfiguration()
-                single.width = Int(frame.width * scale)
-                single.height = Int(frame.height * scale)
-                single.showsCursor = false
-                image = try? await SCScreenshotManager.captureImage(
-                    contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: single)
+                image = await ScreenCapture.window(window, width: Int(frame.width * scale), height: Int(frame.height * scale))
             }
             guard let image else { continue }
             // Context y grows upward from the area's bottom.
@@ -486,11 +475,8 @@ final class WorkspaceSlide {
         // way, and the wallpaper in the gaps and scuttle's borders flashed lighter for as long as it lasted
         // (`seam` and `pop` in `scripts/anim/slide.py`). It takes a third of the time, too.
         let filtered = {
-            let configuration = SCStreamConfiguration()
-            configuration.sourceRect = Self.sourceRect(area, in: display.frame)
-            configuration.width = width
-            configuration.height = height
-            configuration.showsCursor = false
+            let configuration = ScreenCapture.configuration(width: width, height: height,
+                                                            sourceRect: Self.sourceRect(area, in: display.frame))
             let filter = SCContentFilter(display: source, excludingWindows: [])
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { image, error in
                 if let error { log("slide: capture failed: \(error.localizedDescription)") }

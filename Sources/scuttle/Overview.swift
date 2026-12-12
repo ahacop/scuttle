@@ -320,16 +320,10 @@ final class Overview {
         let ids = Set(layout.tiles().map(\.id))
         let size = layout.viewports.first?.size ?? .zero
         Task { @MainActor in
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            else { return }
+            guard let content = await ScreenCapture.content() else { return }
             if let source = content.displays.first(where: { $0.displayID == display.id }) {
-                let configuration = SCStreamConfiguration()
-                configuration.width = Int(size.width * scale)
-                configuration.height = Int(size.height * scale)
-                configuration.showsCursor = false
-                let desktopWindows = content.windows.filter { $0.isOnScreen && $0.windowLayer < 0 }
-                if let image = try? await SCScreenshotManager.captureImage(
-                    contentFilter: SCContentFilter(display: source, including: desktopWindows), configuration: configuration) {
+                let configuration = ScreenCapture.configuration(width: Int(size.width * scale), height: Int(size.height * scale))
+                if let image = await ScreenCapture.desktop(of: source, in: content, configuration: configuration) {
                     desktop = image
                     CATransaction.begin()
                     CATransaction.setDisableActions(true)
@@ -339,14 +333,10 @@ final class Overview {
             }
             await withTaskGroup(of: (WindowID, CGImage?).self) { group in
                 for window in content.windows where ids.contains(WindowID(window.windowID)) {
-                    let configuration = SCStreamConfiguration()
-                    configuration.width = max(1, Int(window.frame.width * layout.scale * scale))
-                    configuration.height = max(1, Int(window.frame.height * layout.scale * scale))
-                    configuration.showsCursor = false
+                    let width = max(1, Int(window.frame.width * layout.scale * scale))
+                    let height = max(1, Int(window.frame.height * layout.scale * scale))
                     group.addTask {
-                        let image = try? await SCScreenshotManager.captureImage(
-                            contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
-                        return (WindowID(window.windowID), image)
+                        (WindowID(window.windowID), await ScreenCapture.window(window, width: width, height: height))
                     }
                 }
                 for await (id, image) in group {
