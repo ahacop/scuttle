@@ -1,122 +1,165 @@
 {
-  "fill": {
-    "linear-gradient": [
-      "display-p3:0.57498,0.81920,0.80894,1.00000",
-      "display-p3:0.94187,0.97892,0.97260,1.00000"
-    ]
-  },
-  "groups": [
+  "fill-specializations" : [
     {
-      "name": "Face",
-      "layers": [
-        {
-          "glass": false,
-          "hidden": false,
-          "name": "face",
-          "image-name-specializations": [
-            {
-              "value": "face.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "face-dark.png"
-            }
-          ]
-        },
-        {
-          "glass": false,
-          "hidden": false,
-          "name": "window",
-          "image-name-specializations": [
-            {
-              "value": "window.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "window-dark.png"
-            }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.57498,0.81920,0.80894,1.00000",
+          "display-p3:0.94187,0.97892,0.97260,1.00000"
+        ]
       }
     },
     {
-      "name": "Crab",
-      "layers": [
-        {
-          "glass": false,
-          "hidden": false,
-          "name": "body",
-          "image-name-specializations": [
-            {
-              "value": "body.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "body-dark.png"
-            }
-          ]
-        },
-        {
-          "glass": false,
-          "hidden": false,
-          "name": "legs",
-          "image-name-specializations": [
-            {
-              "value": "legs.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "legs-dark.png"
-            }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "name": "Motion",
-      "layers": [
-        {
-          "glass": false,
-          "hidden": false,
-          "name": "motion",
-          "image-name-specializations": [
-            {
-              "value": "motion.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "motion-dark.png"
-            }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "none",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.13000,0.13000,0.13500,1.00000",
+          "display-p3:0.05500,0.05500,0.06000,1.00000"
+        ]
       }
     }
   ],
-  "supported-platforms": {
-    "squares": "shared"
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name-specializations" : [
+            {
+              "value" : "face.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "face-dark.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "face-dark.svg"
+            }
+          ],
+          "name" : "face"
+        }
+      ],
+      "name" : "Face",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name-specializations" : [
+            {
+              "value" : "window.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "window-dark.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "window-dark.svg"
+            }
+          ],
+          "name" : "window"
+        }
+      ],
+      "name" : "Window",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.3
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name-specializations" : [
+            {
+              "value" : "body.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "body-dark.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "body-dark.svg"
+            }
+          ],
+          "name" : "body"
+        },
+        {
+          "glass" : false,
+          "image-name-specializations" : [
+            {
+              "value" : "legs.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "legs-dark.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "legs-dark.svg"
+            }
+          ],
+          "name" : "legs"
+        }
+      ],
+      "name" : "Crab",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name-specializations" : [
+            {
+              "value" : "motion.svg"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "motion-dark.svg"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "motion-dark.svg"
+            }
+          ],
+          "name" : "motion"
+        }
+      ],
+      "name" : "Motion",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
   }
 }

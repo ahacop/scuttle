@@ -1,0 +1,165 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.57498,0.81920,0.80894,1.00000",
+          "display-p3:0.94187,0.97892,0.97260,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.13000,0.13000,0.13500,1.00000",
+          "display-p3:0.05500,0.05500,0.06000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "face.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "face-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "face-dark.svg"
+            }
+          ],
+          "name": "face"
+        }
+      ],
+      "name": "Face",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "window.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "window-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "window-dark.svg"
+            }
+          ],
+          "name": "window"
+        }
+      ],
+      "name": "Window",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "body.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "body-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "body-dark.svg"
+            }
+          ],
+          "name": "body"
+        },
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "legs.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "legs-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "legs-dark.svg"
+            }
+          ],
+          "name": "legs"
+        }
+      ],
+      "name": "Crab",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "motion.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "motion-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "motion-dark.svg"
+            }
+          ],
+          "name": "motion"
+        }
+      ],
+      "name": "Motion",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
