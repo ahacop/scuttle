@@ -1,11 +1,14 @@
 {% comment %}
   A demo or screenshot from assets/demos/. Until the file exists, a box naming it is shown in its place.
-  file: its name in assets/demos/. alt: what it shows.
+  file: its name in assets/demos/. alt: what it shows. A file of the same name in assets/demos/large/ is the one shown
+  when the demo is clicked and opens over the page.
 {% endcomment %}
 {% assign demo_path = '/assets/demos/' | append: include.file %}
 {% assign demo_file = site.static_files | where: 'path', demo_path | first %}
+{% assign large_path = '/assets/demos/large/' | append: include.file %}
+{% assign large_file = site.static_files | where: 'path', large_path | first %}
 {% if demo_file %}
-<img class="demo" src="{{ demo_path | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy">
+<img class="demo" src="{{ demo_path | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy"{% if large_file %} data-large="{{ large_path | relative_url }}"{% endif %}>
 {% else %}
 <div class="demo missing" role="img" aria-label="{{ include.alt | escape }}">assets/demos/{{ include.file }}</div>
 {% endif %}

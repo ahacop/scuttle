@@ -21,7 +21,8 @@ Commands for `do`: `focus left`, `focus right`, `workspace up`, `workspace down`
 `send up`, `send down`, `width preset`, `width maximize`, `width wider`, `width narrower`, `overview`, and `drag`: not a key but a step done with the mouse, ticked once the window has been dragged past a neighbour, or with `times: 2` once it has been dragged there and back.
 
 A demo is `{% include demo.html file="name.webp" alt="..." %}`, which shows `assets/demos/name.webp`, or a grey
-box with its name until the file exists.
+box with its name until the file exists. Clicking a demo opens it over the page; `assets/demos/large/name.webp`, if
+there is one, is what is shown there, so the page itself only loads the small ones.
 
 A link back to the first window is `[text](#top){: data-go="first"}`: it focuses the first window of workspace 1, or
 scrolls to the top on a phone.

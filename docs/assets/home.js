@@ -564,6 +564,7 @@
 
   // The list of keys: ? or the bar's button opens it, and the dialog closes itself on Esc.
   // A click on a demo shows it as large as the window allows, over the page. A click anywhere or Escape closes it.
+  var opening = null;
   var lightbox = document.createElement("dialog");
   lightbox.className = "lightbox";
   lightbox.innerHTML = "<img alt=''>";
@@ -575,8 +576,20 @@
     picture.src = demo.currentSrc || demo.src;
     picture.alt = demo.alt;
     lightbox.showModal();
+    // The page's own picture is shown at once, and its larger version (data-large) in its place once that has loaded.
+    var large = demo.dataset.large;
+    if (!large) return;
+    var loading = new Image();
+    opening = loading;
+    loading.onload = function () {
+      if (opening === loading && lightbox.open) picture.src = large;
+    };
+    loading.src = large;
   });
-  lightbox.addEventListener("click", function () { lightbox.close(); });
+  lightbox.addEventListener("click", function () {
+    opening = null;
+    lightbox.close();
+  });
 
   var help = document.getElementById("help");
   var helpButton = document.getElementById("help-button");
