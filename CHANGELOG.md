@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A new app icon: the crab is redrawn, with its own versions for the dark, clear and tinted appearances.
+- The overview no longer opens with each window's app icon, blown up, in place of the window. This happened the first time it was opened after scuttle started: the icons showed for a moment and faded into the pictures of the windows. Now a window is plain until its picture is in, and pictures no longer fade in each time they are taken again. Without Screen Recording a window is still shown as its app's icon, at a steady size.
+
 ## 0.23
 
 - With `workspace-switch = 'slide'`, a slide no longer flashes part of the way through. In about one switch in three, the screen showed for a single frame either the desktop cut in two and shifted sideways, menu bar included, or the workspace arriving without its windows, and then the slide carried on. That frame was macOS drawing its own switch between Spaces over scuttle's slide. The clock and the other menu bar items stand still while a slide lasts.
