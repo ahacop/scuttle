@@ -27,7 +27,9 @@ final class AppState {
         return model
     }()
     /// Which Space each workspace is, arranged by the app once tiling runs.
-    let numbers = WorkspaceNumbers()
+    private(set) lazy var numbers = WorkspaceNumbers(app: .init(
+        config: { [unowned self] in config }, enabled: { [unowned self] in enabled },
+        displays: { [unowned self] in displays }, coordinator: { [unowned self] in coordinator }))
     /// Tiling and borders, started by the app once Accessibility is granted.
     private(set) var coordinator: Coordinator?
     /// The journal of original frames that disable, quit and `scuttle recover` restore.

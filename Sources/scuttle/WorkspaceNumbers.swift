@@ -18,7 +18,21 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     private let pending = Delayed()
     /// Spaces this removed, whose `spaceDestroyed` events are not news.
     private var removed: Set<SpaceID> = []
-    var count: Int { AppState.shared.config.workspaces }
+    /// The app this numbers workspaces for, each read when it is asked: the config changes on a reload, and there
+    /// is no coordinator until Accessibility is granted.
+    struct App {
+        var config: () -> Config
+        var enabled: () -> Bool
+        var displays: () -> DisplayModel
+        var coordinator: () -> Coordinator?
+        var switcher = SpaceSwitcher.shared
+    }
+    private let app: App
+    var count: Int { app.config().workspaces }
+
+    init(app: App) {
+        self.app = app
+    }
 
     func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
     /// The workspaces on a display, in number order.
@@ -28,7 +42,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
 
     /// Starts following display and Space changes. Call once, after the first `arrange()`.
     func start() {
-        let model = AppState.shared.displays
+        let model = app.displays()
         var previous = planDisplays(model)
         // A display coming or going, or another becoming main, moves workspaces. The same displays may have had
         // their Spaces reordered.
@@ -72,11 +86,11 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     func arrange() {
         guard !arranging else { return }
         // A swipe in flight would land on a Space this may remove. Disabled numbering removes nothing.
-        guard !AppState.shared.enabled || !SpaceSwitcher.shared.switching else { return arrangeSoon(after: 0.3) }
+        guard !app.enabled() || !app.switcher.switching else { return arrangeSoon(after: 0.3) }
         withArrangement {
             waitForListedSpaces()
             guard arrangementIsCurrent else { return }
-            if AppState.shared.enabled {
+            if app.enabled() {
                 arrangeSpaces()
             } else {
                 numberInPlace()
@@ -105,13 +119,13 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Every planner action may refresh displays; the caller's publication scope covers all of them,
     /// recovery, and the coordinator's final read, including incomplete/action-failure exits.
     private func arrangeSpaces() {
-        let plan = WorkspacePlan(AppState.shared.config)
+        let plan = WorkspacePlan(app.config())
         defer { logSnapshot("after arrangement", planDisplays()) }
         logSnapshot("before arrangement", planDisplays())
         // Following the Space order, Spaces reordered since the last run are renumbered rather than put back.
         let initial = planDisplays()
         guard arrangementIsCurrent else { return }
-        if AppState.shared.config.followSpaceOrder, !topologyPending { renumber(plan, on: initial) }
+        if app.config().followSpaceOrder, !topologyPending { renumber(plan, on: initial) }
         var completed = false
         for _ in 0..<50 {
             let displays = planDisplays()
@@ -141,7 +155,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         case .leaveThem: log("workspaces: windows a display change moved off their workspace stay where they are")
         case .nothing: break
         }
-        AppState.shared.coordinator?.reconcile()
+        app.coordinator()?.reconcile()
     }
 
     /// Numbers the Spaces as they stand, taking one plan step without carrying it out, so `workspace <n>`, the
@@ -151,8 +165,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     private func numberInPlace() {
         let displays = planDisplays()
         guard arrangementIsCurrent else { return }
-        let plan = WorkspacePlan(AppState.shared.config)
-        if AppState.shared.config.followSpaceOrder, !topologyPending { renumber(plan, on: displays) }
+        let plan = WorkspacePlan(app.config())
+        if app.config().followSpaceOrder, !topologyPending { renumber(plan, on: displays) }
         let step = plan.step(displays, binding: binding, occupied: occupiedSpaces(among: displays.flatMap(\.spaces)),
                              preserving: preservedSpaces(on: displays))
         binding = step.binding
@@ -164,20 +178,20 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// With `follow-space-order`, renumbers the workspaces to the order their Spaces now have, after a drag in
     /// Mission Control or macOS rearranging them. Only the numbers change; windows stay on their Spaces.
     private func followSpaceOrder(_ model: DisplayModel) {
-        guard AppState.shared.config.followSpaceOrder, !arranging, !topologyPending else { return }
+        guard app.config().followSpaceOrder, !arranging, !topologyPending else { return }
         withUpdates {
             let start = binding
-            renumber(WorkspacePlan(AppState.shared.config), on: planDisplays(model))
+            renumber(WorkspacePlan(app.config()), on: planDisplays(model))
             guard binding != start else { return }
             log("workspaces: renumbered to follow the Space order")
             // Layout settings go by workspace number, so each Space's are resolved again.
-            if AppState.shared.enabled { AppState.shared.coordinator?.reconcile() }
+            if app.enabled() { app.coordinator()?.reconcile() }
         }
     }
 
     /// The displays as the plan sees them, read afresh.
     private func planDisplays() -> [PlanDisplay] {
-        let model = AppState.shared.displays
+        let model = app.displays()
         model.reconcile()
         return planDisplays(model)
     }
@@ -198,8 +212,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Notes which workspace each window is on, once a second. A note is kept only when the displays are the
     /// same a second later, so windows macOS is pouring off a display that is going away are never noted there.
     private func noteHomes() {
-        guard !displaced.pending, !arranging, onlineDisplays == Set(AppState.shared.displays.displays.map(\.uuid)),
-              let model = AppState.shared.coordinator?.model else {
+        guard !displaced.pending, !arranging, onlineDisplays == Set(app.displays().displays.map(\.uuid)),
+              let model = app.coordinator()?.model else {
             pendingHomes = nil
             return
         }
@@ -213,7 +227,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
 
     /// Moves windows that a display change left off their workspace back onto it.
     private func returnDisplaced() {
-        let model = AppState.shared.displays
+        let model = app.displays()
         var targets: [WindowID: SpaceID] = [:]
         for (id, n) in homes {
             // A window on a full-screen Space, or gone, stays put.
@@ -235,7 +249,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// The Spaces among `spaces` with windows scuttle would tile or restore there: helper windows some apps keep
     /// on every Space don't count. Without a window model to ask, any window counts.
     private func occupiedSpaces(among spaces: [SpaceID]) -> Set<SpaceID> {
-        guard let model = AppState.shared.coordinator?.model, !model.windows.isEmpty else {
+        guard let model = app.coordinator()?.model, !model.windows.isEmpty else {
             return Set(spaces.filter { !spaceWindows($0, includingMinimized: true).isEmpty })
         }
         let occupied = model.windows.values.filter { $0.isNormal || $0.isMinimized }.compactMap { windowSpace($0.id) }
@@ -248,7 +262,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Stop polling immediately on invalidation, without mistaking cancellation for success.
     private func waitForArrangement(_ seconds: Double, _ condition: () -> Bool) -> Bool {
         let satisfied = waitUntil(seconds) {
-            AppState.shared.displays.reconcile()
+            app.displays().reconcile()
             return !self.arrangementIsCurrent || condition()
         }
         return satisfied && arrangementIsCurrent
@@ -258,7 +272,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         // A step is only valid for the topology from which its binding was derived.
         _ = planDisplays()
         guard arrangementIsCurrent else { return false }
-        let model = AppState.shared.displays
+        let model = app.displays()
         switch action {
         case .create(let uuid):
             let name = model.display(uuid)?.label ?? uuid.rawValue
@@ -272,13 +286,13 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         case .move(let from, let to):
             // Every window goes, helper windows included; only the ones `occupied` counts must arrive.
             let ids = spaceWindows(from, includingMinimized: true)
-            AppState.shared.coordinator?.moveTree(from: from, to: to)
+            app.coordinator()?.moveTree(from: from, to: to)
             if !ids.isEmpty, moveWindows(ids, to: to) {
                 _ = waitForArrangement(1) { !occupied(from) }
             }
             guard arrangementIsCurrent else { return false }
             guard !occupied(from) else {
-                AppState.shared.coordinator?.moveTree(from: to, to: from)
+                app.coordinator()?.moveTree(from: to, to: from)
                 log("workspaces: windows stayed on Space \(from) instead of moving to \(to)")
                 return false
             }
