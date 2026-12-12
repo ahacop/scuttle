@@ -16,6 +16,8 @@
   var workspaces = document.getElementById("workspaces");
   var strips = Array.prototype.slice.call(workspaces.querySelectorAll(".strip"));
   var spaceButtons = Array.prototype.slice.call(document.querySelectorAll(".spaces [data-workspace]"));
+  // scuttle's default preset-column-widths, which R steps through.
+  var presets = [0.33333, 0.5, 0.66667];
   var mover = workspaces.querySelector("[data-moves]");
   var stacked = window.matchMedia("(max-width: 760px)");
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
