@@ -164,27 +164,26 @@ final class SpaceSwitcher {
                     continue
                 }
             }
-            if let posted = flight.posted, currentSpace(uuid) == posted {
-                flight.posted = nil
-                flights[uuid] = flight
-            } else if let posted = flight.posted, currentSpace(uuid) == flight.postedFrom,
-                      clock() - flight.postedAt > lostTimeout {
-                fputs("\(stamp()) switch: the move to Space \(posted) on display \(uuid) never left Space \(currentSpace(uuid)); taking it as lost\n", stderr)
-                flight.posted = nil
-                flight.postedFrom = nil
-                flight.slideOverAt = nil
-                flight.request?.slide = 0
-                flights[uuid] = flight
-            } else if let posted = flight.posted, let over = flight.slideOverAt, clock() > over {
+            if let posted = flight.posted {
+                let current = currentSpace(uuid)
                 // Unlike a batch, a slide is over at a known time: every event of it has been posted, and the Dock
                 // has settled wherever they took it. Short of the destination, nothing native is outstanding, so
                 // the rest of the way is posted anew, without a slide.
-                fputs("\(stamp()) switch: the slide to Space \(posted) on display \(uuid) stopped on Space \(currentSpace(uuid))\n", stderr)
-                flight.posted = nil
-                flight.postedFrom = nil
-                flight.slideOverAt = nil
-                flight.request?.slide = 0
-                flights[uuid] = flight
+                let lost = current == flight.postedFrom && clock() - flight.postedAt > lostTimeout
+                let stopped = !lost && flight.slideOverAt.map { clock() > $0 } == true
+                if current == posted {
+                    flight.posted = nil
+                    flights[uuid] = flight
+                } else if lost || stopped {
+                    fputs(lost
+                        ? "\(stamp()) switch: the move to Space \(posted) on display \(uuid) never left Space \(current); taking it as lost\n"
+                        : "\(stamp()) switch: the slide to Space \(posted) on display \(uuid) stopped on Space \(current)\n", stderr)
+                    flight.posted = nil
+                    flight.postedFrom = nil
+                    flight.slideOverAt = nil
+                    flight.request?.slide = 0
+                    flights[uuid] = flight
+                }
             }
             if flight.posted == nil {
                 if flight.request == nil {

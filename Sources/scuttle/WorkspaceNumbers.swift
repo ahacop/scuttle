@@ -23,13 +23,10 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     var count: Int { AppState.shared.config.workspaces }
 
     func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
-    func number(of space: SpaceID?) -> WorkspaceNumber? { binding.first { $0.value == space }?.key }
     /// The workspaces on a display, in number order.
     func workspaces(on display: Display) -> [WorkspaceNumber] { binding.filter { display.isDesktop($0.value) }.keys.sorted() }
     /// The display's current workspace, nil on a Space that is none (full-screen, or a display without any).
     func current(on display: Display) -> WorkspaceNumber? { number(of: display.currentSpaceID) }
-    /// "3", or "" off the numbered workspaces, as hooks and logs print it.
-    func label(of space: SpaceID?) -> String { number(of: space).map { "\($0)" } ?? "" }
 
     /// Starts following display and Space changes. Call once, after the first `arrange()`.
     func start() {
@@ -170,7 +167,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         let step = plan.step(displays, binding: binding, occupied: occupiedSpaces(among: displays.flatMap(\.spaces)),
                              preserving: preservedSpaces(on: displays))
         binding = step.binding
-        if case .move(let from, let to) = step.action, let n = binding.first(where: { $0.value == to })?.key {
+        if case .move(let from, let to) = step.action, let n = number(of: to) {
             binding[n] = from
         }
     }
@@ -275,7 +272,7 @@ final class WorkspaceNumbers: WorkspaceNumbering {
         let model = AppState.shared.displays
         switch action {
         case .create(let uuid):
-            let name = model.display(uuid).map(displayName) ?? uuid.rawValue
+            let name = model.display(uuid)?.label ?? uuid.rawValue
             guard let space = SpaceID(nonZero: scuttle_create_space(uuid.rawValue as CFString)), waitForArrangement(2, { model.display(containingSpace: space) != nil }) else {
                 log("workspaces: could not create a Space on \(name)")
                 return false
@@ -336,9 +333,5 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             return "\(display.monitor.name) [\(display.uuid)] main=\(display.monitor.isMain) current=\(display.current) spaces=[\(spaces)]"
         }.joined(separator: "; ")
         log("displays: \(phase): \(state)")
-    }
-
-    private func displayName(_ display: Display) -> String {
-        display.name.isEmpty ? "display \(display.id)" : display.name
     }
 }

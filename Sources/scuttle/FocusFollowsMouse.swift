@@ -100,7 +100,7 @@ final class HoverFocus {
 
     private func fire(_ id: WindowID, _ spaces: [SpaceID]) {
         dwell = nil
-        guard let point = CGEvent(source: nil)?.location, currentSpaces() == spaces,
+        guard let point = pointerLocation, currentSpaces() == spaces,
               hoverable(OnScreenWindows().window(at: point)) == id, let coordinator = AppState.shared.coordinator,
               id != coordinator.focusedWindow else { return }
         ownActivation = (coordinator.model.windows[id]?.pid ?? 0, uptime())
@@ -122,7 +122,7 @@ final class HoverFocus {
     private func hoverable(_ under: WindowID?) -> WindowID? {
         let state = AppState.shared
         guard state.enabled, !MissionControl.shared.active,
-              !CGEventSource.buttonState(.combinedSessionState, button: .left),
+              !leftMouseButtonDown,
               let coordinator = state.coordinator, let id = under, coordinator.isManaged(id),
               !SpaceSwitcher.shared.switching else { return nil }
         // A dialog, sheet or alert has keyboard focus when the front app's focused window is one scuttle has not
@@ -151,7 +151,7 @@ final class HoverFocus {
 
     private func park() {
         cancel()
-        parkedAt = CGEvent(source: nil)?.location
+        parkedAt = pointerLocation
     }
 
     private func cancel() {
@@ -170,7 +170,7 @@ private struct OnScreenWindows {
     let candidates: [(id: WindowID, rect: CGRect)]
 
     init() {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let info = windowListing([.optionOnScreenOnly, .excludeDesktopElements])
         let menuLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
         let modalLevel = Int(CGWindowLevelForKey(.modalPanelWindow))
         let levels = 0...modalLevel
@@ -181,16 +181,14 @@ private struct OnScreenWindows {
             let layer = w[kCGWindowLayer as String] as? Int
             if layer == menuLevel || layer == modalLevel { blocked = true }
             guard let layer, levels.contains(layer) else { continue }
-            let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:))
+            let id = listedID(w)
             if w[kCGWindowOwnerPID as String] as? pid_t == own {
                 // scuttle is an accessory app, so a dialog of its own never makes it the front app: the front
                 // app's focused window stays a tile, and only the window list shows the dialog.
                 if id.flatMap({ AppState.shared.coordinator?.isBorderWindow($0) }) != true { blocked = true }
                 continue
             }
-            guard let id, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,
-                  let bounds = w[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+            guard let id, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0, let rect = listedFrame(w) else { continue }
             candidates.append((id, rect))
         }
         self.blocked = blocked

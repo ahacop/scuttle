@@ -8,47 +8,31 @@ struct FrameRecoveryTests {
     @Test func correctsAppChangesButStopsAfterThreeAttempts() {
         var recovery = FrameRecovery()
         for _ in 0..<3 {
-            let reapply = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
+            let reapply = recovery.shouldReapply(tile: tile, resting: false)
             #expect(reapply)
         }
-        let fourth = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
+        let fourth = recovery.shouldReapply(tile: tile, resting: false)
         #expect(!fourth)
     }
 
     @Test func landingAndNewTilesReplenishTheBudget() {
         var recovery = FrameRecovery()
-        for _ in 0..<3 { _ = recovery.shouldReapply(tile: tile, resting: false, eligible: true) }
-        let landed = recovery.shouldReapply(tile: tile, resting: true, eligible: true)
-        let afterLanding = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
+        for _ in 0..<3 { _ = recovery.shouldReapply(tile: tile, resting: false) }
+        let landed = recovery.shouldReapply(tile: tile, resting: true)
+        let afterLanding = recovery.shouldReapply(tile: tile, resting: false)
         #expect(!landed)
         #expect(afterLanding)
-        for _ in 0..<2 { _ = recovery.shouldReapply(tile: tile, resting: false, eligible: true) }
+        for _ in 0..<2 { _ = recovery.shouldReapply(tile: tile, resting: false) }
         let moved = tile.offsetBy(dx: 100, dy: 0)
-        let newTile = recovery.shouldReapply(tile: moved, resting: false, eligible: true)
+        let newTile = recovery.shouldReapply(tile: moved, resting: false)
         #expect(newTile)
-    }
-
-    @Test func ownWritesAndUserDragsDoNotSpendOrResetTheBudget() {
-        var recovery = FrameRecovery()
-        for _ in 0..<5 {
-            let ignored = recovery.shouldReapply(tile: tile, resting: false, eligible: false)
-            #expect(!ignored)
-        }
-        for _ in 0..<3 {
-            let reapply = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
-            #expect(reapply)
-        }
-        let ownWrite = recovery.shouldReapply(tile: tile, resting: true, eligible: false)
-        let exhausted = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
-        #expect(!ownWrite)
-        #expect(!exhausted)
     }
 
     @Test func restingAtAGridOrMinimumSizeDoesNotRecover() {
         var recovery = FrameRecovery()
         // The animator supplies resting, including its previous landed frame, not an exact-size rule.
-        let resting = recovery.shouldReapply(tile: tile, resting: true, eligible: true)
-        let moved = recovery.shouldReapply(tile: tile, resting: false, eligible: true)
+        let resting = recovery.shouldReapply(tile: tile, resting: true)
+        let moved = recovery.shouldReapply(tile: tile, resting: false)
         #expect(!resting)
         #expect(moved)
     }

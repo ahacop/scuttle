@@ -173,7 +173,7 @@ final class DisplayModel {
         if displays.count == 1 { return displays[0] }
         if let chosen = display(focusOverride) { return chosen }
         if let wid = window(), let display = display(ofWindow: wid) { return display }
-        if let cursor = CGEvent(source: nil)?.location, let display = displays.first(where: { $0.frame.contains(cursor) }) {
+        if let cursor = pointerLocation, let display = displays.first(where: { $0.frame.contains(cursor) }) {
             return display
         }
         return displays.first(where: \.isMain) ?? displays.first

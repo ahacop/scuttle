@@ -206,10 +206,10 @@ final class Coordinator {
         // every frame while a window moves: they are told apart before the layout is worked out and the window
         // server is asked for the frame.
         let eligible = dragging == nil && !animator.isAnimating(id) && applying[key, default: 0] == 0
-            && !CGEventSource.buttonState(.combinedSessionState, button: .left)
+            && !leftMouseButtonDown
         guard eligible, isVisible(key), let tile = workspaces[key]?.layout().frames[id] else { return }
-        let resting = animator.isResting(id, at: windowInfo(id).frame, for: tile)
-        if tracked[id]?.frameRecovery.shouldReapply(tile: tile, resting: resting, eligible: eligible) == true {
+        let resting = animator.isResting(id, at: windowFrame(id), for: tile)
+        if tracked[id]?.frameRecovery.shouldReapply(tile: tile, resting: resting) == true {
             layouts.mark(key, .snap)
         }
     }
@@ -262,7 +262,7 @@ final class Coordinator {
             guard var workspace = workspaces[key] else { continue }
             setSizeLimits(&workspace)
             let resting = workspace.layout().frames.allSatisfy { id, tile in
-                animator.isResting(id, at: windowInfo(id).frame, for: tile)
+                animator.isResting(id, at: windowFrame(id), for: tile)
             }
             if layouts.isDirty(key) || !resting { layouts.mark(key, .snap) }
         }
@@ -508,7 +508,7 @@ final class Coordinator {
     /// window, a focus command or display/Space change invalidates it; this is not a delayed focus command.
     private func scheduleRefocus(_ request: FocusRepair) {
         clearRefocus()
-        guard let id = request.leaving.id, let space = request.leaving.space, dragging == nil, !CGEventSource.buttonState(.combinedSessionState, button: .left),
+        guard let id = request.leaving.id, let space = request.leaving.space, dragging == nil, !leftMouseButtonDown,
               let successor = workspaces[space]?.focused, successor != id else { return }
         refocus = request
         let check = DispatchWorkItem { [weak self] in
@@ -516,7 +516,7 @@ final class Coordinator {
             refocusCheck = nil
             refocus = nil
             guard enabled, !MissionControl.shared.active, isVisible(space), displays.focusOverride == nil,
-                  !CGEventSource.buttonState(.combinedSessionState, button: .left),
+                  !leftMouseButtonDown,
                   let target = workspaces[space]?.focused, target != id,
                   model.windows[target]?.isNormal == true else { return }
             guard request.allows(keyboard: keyboardWindow(), input: .current),

@@ -22,7 +22,7 @@ final class DragPlaceholders {
 
     private func place(_ panel: NSPanel, at rect: CGRect, below window: WindowID, cornerRadius: CGFloat) {
         (panel.contentView as! PlaceholderView).cornerRadius = cornerRadius
-        let frame = Self.appKitFrame(rect)
+        let frame = appKitFrame(rect)
         // Asked on every frame of the drag, but an outline only moves when its tile changes.
         guard !panel.isVisible || panel.frame != frame else { return }
         panel.setFrame(frame, display: true)
@@ -39,12 +39,6 @@ final class DragPlaceholders {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
         panel.contentView = view
         return panel
-    }
-
-    /// Top-left global to AppKit's bottom-left, flipped around the primary screen.
-    private static func appKitFrame(_ rect: CGRect) -> CGRect {
-        let height = NSScreen.screens.first?.frame.height ?? 0
-        return CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
     }
 }
 

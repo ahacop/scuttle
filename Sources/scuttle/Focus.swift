@@ -6,8 +6,7 @@ import ScuttlePrivate
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ wid: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 func windowPID(_ wid: WindowID) -> pid_t? {
-    let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid.rawValue) as? [[String: Any]] ?? []
-    return info.first?[kCGWindowOwnerPID as String] as? pid_t
+    windowListing(.optionIncludingWindow, relativeTo: wid).first?[kCGWindowOwnerPID as String] as? pid_t
 }
 
 // `timeout` (seconds) bounds how long AX calls on the app and the window may block. There is no default:

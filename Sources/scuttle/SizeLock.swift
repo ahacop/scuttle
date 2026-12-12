@@ -133,9 +133,4 @@ enum SizeLock {
         var settable: DarwinBoolean = false
         return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success && settable.boolValue
     }
-
-    /// Asks the main thread, from an app's frame queue. See `FrameApplier.onMain` for why not from here.
-    private static func onMain<T>(_ body: () -> T) -> T {
-        Thread.isMainThread ? body() : DispatchQueue.main.sync(execute: body)
-    }
 }

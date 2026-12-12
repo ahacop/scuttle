@@ -12,7 +12,7 @@ extension Coordinator {
         guard !MissionControl.shared.active else { return }
         if dragging == id { return followDrag() }
         // Only tiled windows have a Space. Disabled, scuttle leaves drags alone.
-        guard enabled, dragging == nil, let key = tiledSpace(of: id), !isAnimating(id), mouseButtonDown,
+        guard enabled, dragging == nil, let key = tiledSpace(of: id), !isAnimating(id), leftMouseButtonDown,
               let tile = workspaces[key]?.layout().frames[id] else { return }
         drag = (id, tile)
         followDrag()
@@ -22,7 +22,7 @@ extension Coordinator {
     private func watchDragEnd() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self, let (id, start) = self.drag else { return }
-            if self.mouseButtonDown {
+            if leftMouseButtonDown {
                 self.followDrag()
                 self.watchDragEnd()
             } else {
@@ -74,11 +74,10 @@ extension Coordinator {
 
     /// The tile under the pointer, the frontmost where tiles overlap.
     private func dropTarget(of id: WindowID, in layout: Layout) -> WindowID? {
-        guard let pointer else { return nil }
+        guard let pointer = pointerLocation else { return nil }
         return layout.order.first { $0 != id && layout.frames[$0]!.contains(pointer) }
     }
 
-    private var pointer: CGPoint? { CGEvent(source: nil)?.location }
 
     /// Whether going from the tile to the dropped frame is a resize: on each axis at most one edge moved more than
     /// 2 pt, and on some axis one did. A move has both edges of an axis move, or nothing move at all.
@@ -88,5 +87,4 @@ extension Coordinator {
         return !axes.contains { $0.0 && $0.1 } && axes.contains { $0.0 || $0.1 }
     }
 
-    private var mouseButtonDown: Bool { CGEventSource.buttonState(.combinedSessionState, button: .left) }
 }

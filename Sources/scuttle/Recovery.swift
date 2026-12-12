@@ -214,7 +214,7 @@ final class Recovery {
     /// to `answerTimeout`; an app that has not answered by then has no results, and the other apps still do.
     private func writeFrames(_ entries: [Entry]) -> [WindowID: FrameResult] {
         guard !entries.isEmpty else { return [:] }
-        let stacking = Dictionary(onScreenOrder().enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let stacking = windowOrder().positions()
         let layout = Layout(frames: Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.frame) }),
                             order: entries.map(\.id).sorted { (stacking[$0] ?? .max) < (stacking[$1] ?? .max) })
         let results = Results()

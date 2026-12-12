@@ -77,3 +77,9 @@ struct FocusDeparture {
         ignored?.id == id && ignored?.input == input
     }
 }
+
+/// Whether the left mouse button is held now.
+var leftMouseButtonDown: Bool { CGEventSource.buttonState(.combinedSessionState, button: .left) }
+
+/// Where the pointer is now, in global top-left coordinates.
+var pointerLocation: CGPoint? { CGEvent(source: nil)?.location }

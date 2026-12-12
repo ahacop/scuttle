@@ -28,17 +28,17 @@ final class Table {
 
     func string(_ key: String) throws -> String? {
         // TOMLDecoder crashes reading a one digit integer as a string, so rule integers out first.
-        guard let actualKey = use(key) else { return nil }
-        if (try? table.integer(forKey: actualKey)) != nil { throw ConfigError(path: path(actualKey), "expected a string") }
-        return try scalar(actualKey, "a string") { try $0.string(forKey: $1) }
+        guard use(key) else { return nil }
+        if (try? table.integer(forKey: key)) != nil { throw ConfigError(path: path(key), "expected a string") }
+        return try scalar(key, "a string") { try $0.string(forKey: $1) }
     }
 
     /// A value that must be one of `T`'s raw values, e.g. `'tiles'` for `LayoutKind`.
     func choice<T: RawRepresentable & CaseIterable>(_ key: String) throws -> T? where T.RawValue == String {
-        guard let actualKey = use(key), let raw = try string(actualKey) else { return nil }
+        guard let raw = try string(key) else { return nil }
         guard let value = T(rawValue: raw) else {
             let choices = T.allCases.map { "'\($0.rawValue)'" }.joined(separator: ", ")
-            throw ConfigError(path: path(actualKey), "'\(raw)' is not one of \(choices)")
+            throw ConfigError(path: path(key), "'\(raw)' is not one of \(choices)")
         }
         return value
     }
@@ -54,43 +54,43 @@ final class Table {
 
     /// A list of strings, e.g. bundle IDs.
     func strings(_ key: String) throws -> [String]? {
-        guard let actualKey = use(key) else { return nil }
-        guard let strings = stringArray(actualKey) else { throw ConfigError(path: path(actualKey), "expected a list of strings") }
+        guard use(key) else { return nil }
+        guard let strings = stringArray(key) else { throw ConfigError(path: path(key), "expected a list of strings") }
         return strings
     }
 
     /// A list of numbers, integers read as whole numbers.
     func doubles(_ key: String) throws -> [Double]? {
-        guard let actualKey = use(key) else { return nil }
-        guard let array = try? table.array(forKey: actualKey) else { throw ConfigError(path: path(actualKey), "expected a list of numbers") }
+        guard use(key) else { return nil }
+        guard let array = try? table.array(forKey: key) else { throw ConfigError(path: path(key), "expected a list of numbers") }
         return try (0..<array.count).map { index in
             if let number = try? array.float(atIndex: index) { return number }
             if let number = try? array.integer(atIndex: index) { return Double(number) }
-            throw ConfigError(path: path(actualKey), "expected a list of numbers")
+            throw ConfigError(path: path(key), "expected a list of numbers")
         }
     }
 
     /// A string or a list of them, e.g. display patterns.
     func stringOrStrings(_ key: String) throws -> [String]? {
-        guard let actualKey = use(key) else { return nil }
-        guard let strings = stringArray(actualKey) ?? (try? string(actualKey)).map({ [$0] }) else {
+        guard use(key) else { return nil }
+        guard let strings = stringArray(key) ?? (try? string(key)).map({ [$0] }) else {
             throw ConfigError(path: path(key), "expected a string or a list of strings")
         }
         return strings
     }
 
     func table(_ key: String) throws -> Table? {
-        guard let actualKey = use(key) else { return nil }
-        guard let nested = try? table.table(forKey: actualKey) else { throw ConfigError(path: path(actualKey), "expected a table") }
-        return Table(nested, path: path(actualKey))
+        guard use(key) else { return nil }
+        guard let nested = try? table.table(forKey: key) else { throw ConfigError(path: path(key), "expected a table") }
+        return Table(nested, path: path(key))
     }
 
     /// An array of tables, as written with `[[key]]`.
     func tables(_ key: String) throws -> [Table]? {
-        guard let actualKey = use(key) else { return nil }
-        guard let array = try? table.array(forKey: actualKey) else { throw ConfigError(path: path(actualKey), "expected a list of tables") }
+        guard use(key) else { return nil }
+        guard let array = try? table.array(forKey: key) else { throw ConfigError(path: path(key), "expected a list of tables") }
         return try (0..<array.count).map { index in
-            let path = "\(path(actualKey))[\(index)]"
+            let path = "\(path(key))[\(index)]"
             guard let nested = try? array.table(atIndex: index) else { throw ConfigError(path: path, "expected a table") }
             return Table(nested, path: path)
         }
@@ -99,8 +99,8 @@ final class Table {
     /// A command string or a list of them, each parsed: one that is blank or not in the vocabulary is an error
     /// naming the key. An empty list is an error unless `allowEmpty`, as it is for hooks.
     func commands(_ key: String, allowEmpty: Bool = false) throws -> [ParsedCommand]? {
-        guard let actualKey = use(key) else { return nil }
-        guard let commands = stringArray(actualKey) ?? (try? string(actualKey)).map({ [$0] }) else {
+        guard use(key) else { return nil }
+        guard let commands = stringArray(key) ?? (try? string(key)).map({ [$0] }) else {
             throw ConfigError(path: path(key), "expected a command string or a list of them")
         }
         if (commands.isEmpty && !allowEmpty) || commands.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
@@ -117,8 +117,7 @@ final class Table {
 
     /// Whether the value at `key` is a table.
     func isTable(_ key: String) -> Bool {
-        guard let actualKey = present(key) else { return false }
-        return (try? table.table(forKey: actualKey)) != nil
+        return (try? table.table(forKey: key)) != nil
     }
 
     func done() throws {
@@ -127,16 +126,11 @@ final class Table {
         }
     }
 
-    /// Marks `key` as read; returns it, nil if absent.
-    private func use(_ key: String) -> String? {
-        guard table.contains(key: key) else { return nil }
+    /// Marks `key` as read. False if it is absent.
+    private func use(_ key: String) -> Bool {
+        guard table.contains(key: key) else { return false }
         used.insert(key)
-        return key
-    }
-
-    /// `key` if it is written in the TOML. Reads nothing.
-    private func present(_ key: String) -> String? {
-        table.contains(key: key) ? key : nil
+        return true
     }
 
     /// The array at `key` if it holds only strings.
@@ -152,11 +146,11 @@ final class Table {
     }
 
     private func scalar<T>(_ key: String, _ expected: String, _ read: (TOMLTable, String) throws -> T) throws -> T? {
-        guard let actualKey = use(key) else { return nil }
+        guard use(key) else { return nil }
         do {
-            return try read(table, actualKey)
+            return try read(table, key)
         } catch {
-            throw ConfigError(path: path(actualKey), "expected \(expected)", line: lineNumber(in: error))
+            throw ConfigError(path: path(key), "expected \(expected)", line: lineNumber(in: error))
         }
     }
 

@@ -21,15 +21,13 @@ struct WindowInfo {
 /// No titles: WindowServer gives other apps' titles only to a process with Screen Recording, which scuttle does not
 /// ask for. `listWindows` reads them through Accessibility, as rules do.
 func windowList() -> [WindowInfo] {
-    let info = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-    return info.compactMap { w in
-        guard let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)) else { return nil }
-        let bounds = w[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
+    windowListing(.optionAll).compactMap { w in
+        guard let id = listedID(w) else { return nil }
         let window = WindowInfo(
             id: id,
             pid: w[kCGWindowOwnerPID as String] as? pid_t ?? 0,
             app: w[kCGWindowOwnerName as String] as? String ?? "",
-            frame: CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0))
+            frame: listedFrame(w) ?? .zero)
         guard w[kCGWindowLayer as String] as? Int == 0, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,
               window.app != "Dock", window.app != "WindowServer", window.pid != getpid(),
               window.frame.width > 40, window.frame.height > 40,

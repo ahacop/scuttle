@@ -104,7 +104,8 @@ extension Dispatcher {
         guard let main = model.displays.first(where: \.isMain) ?? model.displays.first else { throw Refusal("no display") }
         let onSpace = Set(spaceWindows(main.currentSpaceID, includingMinimized: false))
         let windows = windowList().filter { onSpace.contains($0.id) }
-        guard let front = windows.first(where: { $0.id == frontWindowID() }) else { throw Refusal("no focused window") }
+        let focused = frontWindowID()
+        guard let front = windows.first(where: { $0.id == focused }) else { throw Refusal("no focused window") }
         let from = CGPoint(x: front.frame.midX, y: front.frame.midY)
         let candidates = windows.filter { w in
             let dx = w.frame.midX - from.x, dy = w.frame.midY - from.y

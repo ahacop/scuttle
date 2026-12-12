@@ -373,9 +373,7 @@ final class WorkspaceSlide {
             guard let content else { return log("slide: listing windows to put workspaces together failed") }
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { a, _ in a })
             // Front to back, every Space's windows.
-            let order = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
-                .compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
-            let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            let rank = windowOrder(.optionAll).positions()
             for (space, display) in unseen where needsComposing(space) {
                 let change = changes[space]
                 defer { waiting.removeValue(forKey: space)?.forEach { $0() } }
@@ -428,7 +426,7 @@ final class WorkspaceSlide {
     /// `hurried`: a slide is waiting, and the desktop is the one taken last, if there is one.
     @MainActor
     private func compose(_ space: SpaceID, on display: Display, source: SCDisplay, windows byID: [CGWindowID: SCWindow],
-                         content: SCShareableContent, rank: [CGWindowID: Int], hurried: Bool) async -> CGImage? {
+                         content: SCShareableContent, rank: [WindowID: Int], hurried: Bool) async -> CGImage? {
         let area = display.visibleArea
         let scale = screen(of: display.id)?.backingScaleFactor ?? 1
         var desktop = hurried ? desktops[display.id] : nil
@@ -452,7 +450,7 @@ final class WorkspaceSlide {
         context.draw(background, in: CGRect(x: 0, y: 0, width: background.width, height: background.height))
         // Tiled windows where scuttle will put them as the workspace shows, the rest where they are.
         let planned = AppState.shared.coordinator?.plannedFrames(on: space) ?? [:]
-        let shown = windows(of: space).sorted { rank[$0.rawValue, default: .max] > rank[$1.rawValue, default: .max] }
+        let shown = windows(of: space).sorted { rank[$0, default: .max] > rank[$1, default: .max] }
         for id in shown {
             let frame = planned[id] ?? windowInfo(id).frame
             guard !frame.isEmpty, frame.intersects(area) else { continue }
@@ -562,24 +560,12 @@ final class WorkspaceSlide {
         CGRect(x: visible.minX, y: frame.minY, width: visible.width, height: visible.maxY - frame.minY)
     }
 
-    /// Top-left global to AppKit's bottom-left, flipped around the primary screen.
-    static func appKitFrame(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
-        CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
-    }
-
     /// A panel over `area` on every Space. Screen recordings see it, as `scripts/anim/slide.py` needs; no image is
     /// saved while one is up.
     private static func panel(covering area: CGRect) -> NSPanel {
-        let frame = appKitFrame(area, primaryHeight: NSScreen.screens.first?.frame.height ?? 0)
-        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .screenSaver
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        let panel = coverPanel(over: area)
         panel.ignoresMouseEvents = true
-        panel.isOpaque = true
         panel.backgroundColor = .black
-        panel.hasShadow = false
-        panel.animationBehavior = .none
-        panel.setFrame(frame, display: false)
         return panel
     }
 }

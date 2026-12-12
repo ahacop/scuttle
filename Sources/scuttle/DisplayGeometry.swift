@@ -25,6 +25,8 @@ func dockAutohides() -> Bool {
 extension Display {
     /// The name System Settings shows, such as "Built-in Retina Display".
     var name: String { screen(of: id)?.localizedName ?? "" }
+    /// The name, or "display 3" for a display AppKit has no screen for: what logs call it.
+    var label: String { name.isEmpty ? "display \(id)" : name }
 }
 
 extension DisplayModel {
@@ -48,4 +50,23 @@ extension ScuttleLayout.Gaps {
                   top: CGFloat(gaps.outer.top), bottom: CGFloat(gaps.outer.bottom),
                   left: CGFloat(gaps.outer.left), right: CGFloat(gaps.outer.right))
     }
+}
+
+/// Top-left global to AppKit's bottom-left, flipped around the primary screen.
+func appKitFrame(_ rect: CGRect, primaryHeight: CGFloat = NSScreen.screens.first?.frame.height ?? 0) -> CGRect {
+    CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+}
+
+/// An opaque panel over `area` (top-left global) on every Space, above everything but the cursor, that never
+/// takes focus: what the workspace slide and the overview draw in.
+func coverPanel(over area: CGRect) -> NSPanel {
+    let frame = appKitFrame(area)
+    let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.level = .screenSaver
+    panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+    panel.isOpaque = true
+    panel.hasShadow = false
+    panel.animationBehavior = .none
+    panel.setFrame(frame, display: false)
+    return panel
 }

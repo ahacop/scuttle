@@ -81,13 +81,10 @@ final class BorderManager {
         case .spaceChange, .spaceCreated, .spaceDestroyed:
             pending.refocus = true
             pending.all = true
-        case .frontApp:
+        case .frontApp, .windowReorder:
             pending.refocus = true
-            // The new app's front window can settle a few ms after the app (JankyBorders waits 20 ms).
-            scheduleRefocus()
-        case .windowReorder:
-            pending.refocus = true
-            // A click between one app's windows can report the previous one in front for a few ms.
+            // The new app's front window can settle a few ms after the app (JankyBorders waits 20 ms), and a click
+            // between one app's windows can report the previous one in front for a few ms.
             scheduleRefocus()
         case .windowUpdate:
             // A window moving or resizing sends these every frame and its focus doesn't change: checking focus is a
@@ -233,18 +230,15 @@ final class BorderManager {
             return
         }
         let color = window.id == focusedID ? config.activeColor : config.inactiveColor
+        let border = borders[window.id] ?? BorderWindow(target: window.id)
+        borders[window.id] = border
         if isAnimating(window.id) {
-            if tracker.owns(window.id) { return tracker.restyle(window.id, color: color, config: config) }
             // Drawn once here, where the model has the window, then kept on it by the tracker.
-            let border = borders[window.id] ?? BorderWindow(target: window.id)
-            borders[window.id] = border
             border.update(window, color: color, config: config)
             return tracker.add(border, for: window, color: color, config: config)
         }
         // Done moving: the border is the main thread's again, placed where the window came to rest.
         tracker.remove(window.id)
-        let border = borders[window.id] ?? BorderWindow(target: window.id)
-        borders[window.id] = border
         if !border.update(window, color: color, config: config) { settle(window.id) }
     }
 

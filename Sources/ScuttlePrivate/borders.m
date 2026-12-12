@@ -13,7 +13,7 @@ extern CGError SLSSetWindowResolution(int cid, uint32_t wid, double resolution);
 extern CGError SLSSetWindowOpacity(int cid, uint32_t wid, bool isOpaque);
 extern CGError SLSWindowSetShadowProperties(uint32_t wid, CFDictionaryRef properties);
 extern CGError SLSGetWindowLevel(int cid, uint32_t wid, int64_t *level);
-extern int32_t SLSGetWindowSubLevel(int cid, uint32_t wid) __attribute__((weak_import));
+extern int32_t SLSGetWindowSubLevel(int cid, uint32_t wid);
 extern CGContextRef SLWindowContextCreate(int cid, uint32_t wid, CFDictionaryRef options);
 extern CGError SLSFlushWindowContentRegion(int cid, uint32_t wid, void *dirty);
 extern CGError SLSDisableUpdate(int cid);
@@ -22,11 +22,11 @@ extern CGError SLSReenableUpdate(int cid);
 extern CFTypeRef SLSTransactionCreate(int cid);
 extern CGError SLSTransactionMoveWindowWithGroup(CFTypeRef transaction, uint32_t wid, CGPoint point);
 extern CGError SLSTransactionSetWindowLevel(CFTypeRef transaction, uint32_t wid, int level);
-extern CGError SLSTransactionSetWindowSubLevel(CFTypeRef transaction, uint32_t wid, int level) __attribute__((weak_import));
+extern CGError SLSTransactionSetWindowSubLevel(CFTypeRef transaction, uint32_t wid, int level);
 extern CGError SLSTransactionOrderWindow(CFTypeRef transaction, uint32_t wid, int order, uint32_t relativeTo);
 extern CGError SLSTransactionCommit(CFTypeRef transaction, int synchronous);
 // Scales and places a window as the window server draws it, without touching its contents (yabai uses it to animate).
-extern CGError SLSTransactionSetWindowTransform(CFTypeRef transaction, uint32_t wid, int unknown, int unknown2, CGAffineTransform transform) __attribute__((weak_import));
+extern CGError SLSTransactionSetWindowTransform(CFTypeRef transaction, uint32_t wid, int unknown, int unknown2, CGAffineTransform transform);
 
 // SLSTransactionOrderWindow's order-out mode; ScuttleBorderOrder holds the other two.
 enum { OrderOut = 0 };
@@ -125,7 +125,7 @@ static void move_piece(CFTypeRef transaction, ScuttleBorder *border, int i, CGPo
 {
     CGPoint origin = CGPointMake(ringOrigin.x + now.origin.x, ringOrigin.y + now.origin.y);
     SLSTransactionMoveWindowWithGroup(transaction, border->windows[i], origin);
-    if (!is_run(i) || !SLSTransactionSetWindowTransform) return;
+    if (!is_run(i)) return;
     bool stretch = !CGSizeEqualToSize(now.size, border->edges[i].size);
     if (!stretch && !border->stretched[i]) return;
     double sx = now.size.width / border->edges[i].size.width, sy = now.size.height / border->edges[i].size.height;
@@ -157,8 +157,7 @@ static void place(ScuttleBorder *border, uint32_t target, CGPoint origin, Scuttl
     int cid = scuttle_connection();
     int64_t level = 0;
     SLSGetWindowLevel(cid, target, &level);
-    bool sublevels = SLSGetWindowSubLevel && SLSTransactionSetWindowSubLevel;
-    int32_t sublevel = sublevels ? SLSGetWindowSubLevel(cid, target) : 0;
+    int32_t sublevel = SLSGetWindowSubLevel(cid, target);
 
     CFTypeRef transaction = SLSTransactionCreate(cid);
     if (!transaction) return;
@@ -170,7 +169,7 @@ static void place(ScuttleBorder *border, uint32_t target, CGPoint origin, Scuttl
         }
         move_piece(transaction, border, i, origin, border->edges[i]);
         SLSTransactionSetWindowLevel(transaction, wid, (int)level);
-        if (sublevels) SLSTransactionSetWindowSubLevel(transaction, wid, sublevel);
+        SLSTransactionSetWindowSubLevel(transaction, wid, sublevel);
         SLSTransactionOrderWindow(transaction, wid, order, target);
     }
     SLSTransactionCommit(transaction, synchronous);
@@ -341,8 +340,8 @@ bool scuttle_border_transaction_follow(CFTypeRef transaction, ScuttleBorder *bor
     for (int i = 0; i < ScuttleBorderEdges; i++) {
         if (CGRectIsEmpty(now[i]) != CGRectIsEmpty(border->edges[i])) return false;
         if (CGSizeEqualToSize(now[i].size, border->edges[i].size)) continue;
-        // Only a run can be stretched, and only by a window server that has the call.
-        if (!is_run(i) || !SLSTransactionSetWindowTransform) return false;
+        // Only a run can be stretched.
+        if (!is_run(i)) return false;
     }
     for (int i = 0; i < ScuttleBorderEdges; i++) {
         if (used(border, i)) move_piece(transaction, border, i, outer.origin, now[i]);

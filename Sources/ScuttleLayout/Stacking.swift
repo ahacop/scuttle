@@ -6,7 +6,7 @@ extension Layout {
     /// (`current`, front to back): the user stacked them, so nothing is raised to change it.
     public func stacking(floating: [WindowID: CGRect], current: [WindowID]) -> Layout {
         guard !floating.isEmpty else { return self }
-        let position = Dictionary(current.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let position = current.positions()
         let floats = floating.keys.filter { frames[$0] == nil }
             .sorted { (position[$0] ?? .max, $0.rawValue) < (position[$1] ?? .max, $1.rawValue) }
         var layout = self
@@ -47,7 +47,7 @@ extension Layout {
         if foreground.allSatisfy({ i in
             current.first { stack.contains($0) && overlaps($0, stack[i]) } == stack[i]
         }) { return [] }
-        let position = Dictionary(current.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let position = current.positions()
         // Raising the first `n` of the stack, back to front, puts them on top in order; the rest keep their
         // current order, which must already be right. With n = stack.count there is no rest, so one n fits.
         let n = (0...stack.count).first { n in
@@ -88,5 +88,12 @@ extension CGRect {
         if cut.minX > minX { parts.append(CGRect(x: minX, y: cut.minY, width: cut.minX - minX, height: cut.height)) }
         if cut.maxX < maxX { parts.append(CGRect(x: cut.maxX, y: cut.minY, width: maxX - cut.maxX, height: cut.height)) }
         return parts
+    }
+}
+
+extension Sequence where Element: Hashable {
+    /// Where each element comes in the sequence, the first place for one that repeats.
+    public func positions() -> [Element: Int] {
+        Dictionary(enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }

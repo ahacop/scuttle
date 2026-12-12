@@ -3,8 +3,8 @@ import Foundation
 // What scuttle writes to its log, which is its standard output, and the trace files scripts/anim reads.
 
 /// The time of day to the millisecond, to prefix log lines whose timing matters.
-func stamp() -> String {
-    stampFormat.string(from: Date())
+func stamp(_ date: Date = Date()) -> String {
+    stampFormat.string(from: date)
 }
 
 /// Made once: a formatter costs more to build than the line it stamps. DateFormatter is safe to share.

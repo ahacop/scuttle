@@ -78,8 +78,8 @@ public struct FrameAnimation: Equatable, Sendable {
         return CGRect(x: v[0], y: v[1], width: v[2], height: v[3])
     }
 
-    /// Advance along an ease by `dt` seconds. True once it has run its duration, on the target, or after `timeout`.
-    public mutating func step(_ ease: Ease, dt: Double, timeout: Double) -> Bool {
+    /// Advance along an ease by `dt` seconds. True once it has run its duration, on the target.
+    public mutating func step(_ ease: Ease, dt: Double) -> Bool {
         age += dt
         let goal = Self.components(target), d = ease.duration
         // Frame times add up with rounding error; a step within a microsecond of the end is the end.
@@ -90,7 +90,7 @@ public struct FrameAnimation: Equatable, Sendable {
             value[i] = h00 * origin[i] + h10 * d * originVelocity[i] + h01 * goal[i]
             velocity[i] = (d00 * origin[i] + d10 * d * originVelocity[i] + d01 * goal[i]) / d
         }
-        if u >= 1 || age >= timeout {
+        if u >= 1 {
             value = goal
             velocity = [0, 0, 0, 0]
             return true

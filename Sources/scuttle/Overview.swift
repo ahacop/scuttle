@@ -76,6 +76,8 @@ final class Overview {
             return OverviewLayout.Row(number: n, space: space, windows: windows(on: space, of: display, coordinator))
         }
         guard !rows.isEmpty else { return "no workspaces on this display" }
+        // Images of windows that have closed since are of no use to any later opening.
+        thumbnails = thumbnails.filter { coordinator.model.windows[$0.key] != nil }
         let layout = OverviewLayout(rows: rows, size: display.frame.size)
         self.layout = layout
         self.display = display
@@ -425,17 +427,8 @@ final class Overview {
     // MARK: The panel
 
     private static func panel(covering frame: CGRect, onPick: @escaping (CGPoint) -> Void) -> NSPanel {
-        let appKit = CGRect(x: frame.minX, y: (NSScreen.screens.first?.frame.height ?? 0) - frame.maxY,
-                            width: frame.width, height: frame.height)
-        let panel = NSPanel(contentRect: appKit, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .screenSaver
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        panel.isOpaque = true
-        panel.hasShadow = false
-        panel.animationBehavior = .none
-        let view = OverviewView(frame: CGRect(origin: .zero, size: frame.size), onClick: onPick)
-        panel.contentView = view
-        panel.setFrame(appKit, display: false)
+        let panel = coverPanel(over: frame)
+        panel.contentView = OverviewView(frame: CGRect(origin: .zero, size: frame.size), onClick: onPick)
         return panel
     }
 }

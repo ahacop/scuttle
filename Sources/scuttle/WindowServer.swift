@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import ScuttleLayout
 import ScuttlePrivate
 
@@ -53,4 +54,25 @@ func allWindowIDs() -> [WindowID] {
 func frontDocumentWindow() -> WindowID? {
     if let held = SizeLock.heldFocus() { return held.window }
     return WindowID(nonZero: scuttle_border_focused_window())
+}
+
+/// The window server's list of windows, front to back, one dictionary of `kCGWindow…` keys each. With `window`,
+/// what `options` says of that window alone.
+func windowListing(_ options: CGWindowListOption, relativeTo window: WindowID? = nil) -> [[String: Any]] {
+    CGWindowListCopyWindowInfo(options, window?.rawValue ?? kCGNullWindowID) as? [[String: Any]] ?? []
+}
+
+/// The window an entry of `windowListing` is about.
+func listedID(_ entry: [String: Any]) -> WindowID? {
+    (entry[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:))
+}
+
+/// The frame of an entry of `windowListing`.
+func listedFrame(_ entry: [String: Any]) -> CGRect? {
+    (entry[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+}
+
+/// Windows front to back: the on-screen ones, or with `.optionAll` every Space's.
+func windowOrder(_ options: CGWindowListOption = .optionOnScreenOnly) -> [WindowID] {
+    windowListing(options).compactMap(listedID)
 }

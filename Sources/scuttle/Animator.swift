@@ -41,7 +41,6 @@ final class Animator: NSObject {
     private var lastStepAt = CACurrentMediaTime()
     private var watchdog: Timer?
     private var ease = Ease(duration: 0.2)
-    private var timeout = 1.0
     /// Whether sizes go to their targets at once, only positions gliding. See `FrameAnimation.snapsSize`.
     private var snapsSize = true
     /// Where windows came to rest the last time they were written unanimated, by the frame they were asked for.
@@ -97,11 +96,7 @@ final class Animator: NSObject {
 
     /// How long a window takes to arrive, roughly.
     func setDuration(ms: Int) {
-        let response = Double(ms) / 1000
-        lock.withLock {
-            ease = Ease(duration: response)
-            timeout = max(1, 4 * response)
-        }
+        lock.withLock { ease = Ease(duration: Double(ms) / 1000) }
     }
 
     /// Whether sizes glide too, or jump to the target while positions glide.
@@ -231,7 +226,7 @@ final class Animator: NSObject {
         }
         guard stalled else { return }
         stopLink()
-        step(dt: lock.withLock { timeout })
+        step(dt: lock.withLock { ease.duration })
     }
 
     /// On the animation thread.
@@ -263,7 +258,7 @@ final class Animator: NSObject {
         step(dt: dt)
     }
 
-    /// Advances every window by `dt` seconds and writes the frames; `dt` of `timeout` or more lands them all.
+    /// Advances every window by `dt` seconds and writes the frames; `dt` of the ease's duration or more lands them all.
     private func step(dt: Double) {
         let start = CACurrentMediaTime()
         let (jobs, known, arrived, ready, idle) = lock.withLock { () -> ([FrameJob], [WindowID: CGRect], [WindowID], [() -> Void], Bool) in
@@ -272,7 +267,7 @@ final class Animator: NSObject {
             for (id, entry) in entries {
                 // Taken before the step: a window that arrives is on its target, where its size no longer glides.
                 let lead = tuning.resizeLead > 0 && entries[id]!.animation.glidesSize ? tuning.resizeLead * frameDuration : 0
-                let done = entries[id]!.animation.step(ease, dt: dt, timeout: timeout)
+                let done = entries[id]!.animation.step(ease, dt: dt)
                 let animation = entries[id]!.animation
                 jobs.append(FrameJob(pid: entry.pid, id: id, frame: done || lead == 0 ? animation.frame : animation.frame(ease, ahead: lead)))
                 if let start = entry.start {

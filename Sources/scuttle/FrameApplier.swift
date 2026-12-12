@@ -155,7 +155,7 @@ final class FrameApplier {
             // Columns side by side overlap nowhere and have no stacking to restore: nothing to ask or raise.
             guard self.writes.allows(permit), passes.isLatest(pass, for: layout.order),
                   layout.stacking(floating: floating, current: []).hasOverlaps else { return }
-            let current = Self.onMain { onScreenOrder() }
+            let current = onMain { windowOrder() }
             var ids = layout.stacking(floating: floating, current: current).raises(current: current)
             guard !ids.isEmpty else { return }
             // Raising makes a window its app's key window, so the front window goes last when its app had another
@@ -194,13 +194,6 @@ final class FrameApplier {
         return !ids.contains { pids[$0] == owner }
     }
 
-    /// Runs a question to the window server on the main thread, from the raise queue. Asked from another thread
-    /// while the main thread has drawing to commit (a border redrawn, as at the start and end of every animated
-    /// pass), the window server call waits half a second for that commit while holding the lock the commit needs:
-    /// the main thread stood still that long, borders and commands with it (scripts/anim, `sample`).
-    private static func onMain<T>(_ body: () -> T) -> T {
-        Thread.isMainThread ? body() : DispatchQueue.main.sync(execute: body)
-    }
 
     /// A pass can outlive native minimization: AXRaise would undo it, even before WindowServer updates its tags.
     static func mayRaise(minimized: Bool?) -> Bool { minimized != true }
@@ -336,10 +329,4 @@ final class FrameApplier {
         guard error == .success, AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return (nil, error) }
         return (CGRect(origin: origin, size: size), .success)
     }
-}
-
-/// On-screen windows, front to back.
-func onScreenOrder() -> [WindowID] {
-    let info = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-    return info.compactMap { ($0[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)) }
 }

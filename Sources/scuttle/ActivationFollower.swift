@@ -186,7 +186,7 @@ enum ActivationFollower {
         }
         let numbers = AppState.shared.numbers
         let text = "activate \(name): followed workspace \(numbers.label(of: display.currentSpaceID)) -> \(numbers.label(of: space))"
-            + " on \(display.name.isEmpty ? "display \(display.id)" : display.name)"
+            + " on \(display.label)"
         log(text)
         noteFollow(text)
     }
@@ -210,10 +210,9 @@ enum ActivationFollower {
 // on any Space, don't. The window server's list supplies the front-to-back order.
 func normalWindows(of pid: pid_t, _ options: CGWindowListOption) -> [WindowID] {
     let known = AppState.shared.coordinator?.model.windows ?? [:]
-    let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-    return info.compactMap { w in
+    return windowListing(options).compactMap { w in
         guard w[kCGWindowOwnerPID as String] as? pid_t == pid, w[kCGWindowLayer as String] as? Int == 0,
-              let id = (w[kCGWindowNumber as String] as? UInt32).flatMap(WindowID.init(nonZero:)), known[id]?.isNormal == true else { return nil }
+              let id = listedID(w), known[id]?.isNormal == true else { return nil }
         return id
     }
 }

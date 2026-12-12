@@ -234,16 +234,19 @@ extension Config {
     /// A new column's width on `monitor`: the most specific matching `[display.<pattern>.scrolling]`'s, else
     /// `[scrolling]`'s.
     private func columnWidth(on monitor: Monitor?) -> Double {
-        guard let monitor else { return scrolling.columnWidth }
-        return overrides(for: monitor).last { $0.scrolling.columnWidth != nil }?.scrolling.columnWidth
-            ?? scrolling.columnWidth
+        override(on: monitor) { $0.scrolling.columnWidth } ?? scrolling.columnWidth
+    }
+
+    /// What the most specific matching `[display.<pattern>]` table that sets a value says, the last of equals
+    /// winning. Nil when none sets it, or without a monitor.
+    private func override<T>(on monitor: Monitor?, _ value: (DisplayOverride) -> T?) -> T? {
+        guard let monitor else { return nil }
+        return overrides(for: monitor).compactMap(value).last
     }
 
     /// The preset widths on `monitor`, resolved as `columnWidth(on:)`.
     private func presetColumnWidths(on monitor: Monitor?) -> [Double] {
-        guard let monitor else { return scrolling.presetColumnWidths }
-        return overrides(for: monitor).last { $0.scrolling.presetColumnWidths != nil }?.scrolling.presetColumnWidths
-            ?? scrolling.presetColumnWidths
+        override(on: monitor) { $0.scrolling.presetColumnWidths } ?? scrolling.presetColumnWidths
     }
 
     /// The settings of the workspace with this number, the top-level ones for an unnumbered workspace. On
@@ -264,16 +267,13 @@ extension Config {
     /// the top-level `fullscreen-width`.
     private func fullscreenWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).fullscreenWidth { return width }
-        guard let monitor else { return fullscreenWidth }
-        return overrides(for: monitor).last { $0.fullscreenWidth != nil }?.fullscreenWidth ?? fullscreenWidth
+        return override(on: monitor) { $0.fullscreenWidth } ?? fullscreenWidth
     }
 
     /// Resolve the lone-window share independently, falling back only after every level has been checked.
     private func loneWindowWidth(forWorkspace number: WorkspaceNumber?, on monitor: Monitor? = nil) -> Double {
         if let width = settings(forWorkspace: number, on: monitor).loneWindowWidth { return width }
-        if let monitor, let width = overrides(for: monitor).last(where: { $0.loneWindowWidth != nil })?.loneWindowWidth {
-            return width
-        }
+        if let width = override(on: monitor, { $0.loneWindowWidth }) { return width }
         return loneWindowWidth ?? fullscreenWidth(forWorkspace: number, on: monitor)
     }
 }

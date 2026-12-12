@@ -7,10 +7,9 @@ public struct FrameRecovery {
 
     public init() {}
 
-    /// Resting includes the caller's grid and minimum-size tolerance. Ineligible events are scuttle's own
-    /// writes or user drags, and must neither spend nor replenish the correction budget.
-    public mutating func shouldReapply(tile: CGRect, resting: Bool, eligible: Bool) -> Bool {
-        guard eligible else { return false }
+    /// Resting includes the caller's grid and minimum-size tolerance. The caller leaves out scuttle's own writes and
+    /// user drags, which must neither spend nor replenish the correction budget.
+    public mutating func shouldReapply(tile: CGRect, resting: Bool) -> Bool {
         if self.tile != tile || resting {
             self.tile = tile
             attempts = 0

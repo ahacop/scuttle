@@ -14,7 +14,7 @@ final class WorkspaceHooks {
         self.numbers = numbers
         self.switcher = switcher
         self.run = run
-        for display in model.displays { state.workspaces[display.uuid] = number(display) }
+        for display in model.displays { state.workspaces[display.uuid] = numbers.label(of: display.currentSpaceID) }
         model.observeAfterUpdates { [weak self] _ in self?.changed() }
         numbers.observe { [weak self] in self?.changed(renumbered: $0) }
         switcher.onSettled = { [weak self] in self?.settled($0) }
@@ -23,7 +23,7 @@ final class WorkspaceHooks {
     private func changed(renumbered: Set<DisplayID> = []) {
         state.invalidate(renumbered)
         for (i, display) in model.displays.enumerated() {
-            let new = number(display)
+            let new = numbers.label(of: display.currentSpaceID)
             let stable = !numbers.updating && switcher.target(on: display.uuid) == nil
             guard let old = state.update(display.uuid, to: new, stable: stable) else { continue }
             run(new, old, i)
@@ -36,9 +36,5 @@ final class WorkspaceHooks {
             state.invalidate([uuid])
             model.reconcile()
         }
-    }
-
-    private func number(_ display: Display) -> String {
-        numbers.binding.first { $0.value == display.currentSpaceID }.map { "\($0.key)" } ?? ""
     }
 }

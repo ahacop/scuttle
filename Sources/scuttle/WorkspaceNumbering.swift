@@ -5,6 +5,10 @@ import ScuttleConfig
 class WorkspaceNumbering {
     /// Workspace number to native Space ID.
     var binding: [WorkspaceNumber: SpaceID] = [:]
+
+    func number(of space: SpaceID?) -> WorkspaceNumber? { binding.first { $0.value == space }?.key }
+    /// "3", or "" off the numbered workspaces, as hooks and logs print it.
+    func label(of space: SpaceID?) -> String { number(of: space).map { "\($0)" } ?? "" }
     /// Window homes while the displays were settled, plus the sample awaiting a second settled tick.
     var homes: [WindowID: WorkspaceNumber] = [:]
     var pendingHomes: [WindowID: WorkspaceNumber]?
