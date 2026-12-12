@@ -83,19 +83,19 @@ enum Dispatcher {
         case .layout(let names):
             return try layout(names, window: window)
         case .move(let side):
-            return try onWorkspace("move \(side)") { $0.move(side) }
+            return try onWorkspace("move \(side)", window: window) { $0.move(side) }
         case .resize(let delta):
-            return try onWorkspace("resize width \(delta)") { $0.resize(by: CGFloat(delta)) }
+            return try onWorkspace("resize width \(delta)", window: window) { $0.resize(by: CGFloat(delta)) }
         case .fullscreen:
-            return try onWorkspace("fullscreen") { $0.toggleFullscreen(); return true }
+            return try onWorkspace("fullscreen", window: window) { $0.toggleFullscreen(); return true }
         case .overview:
             return Overview.shared.toggle()
         case .switchPresetColumnWidth:
-            return try onWorkspace("switch-preset-column-width") { $0.switchPresetColumnWidth() }
+            return try onWorkspace("switch-preset-column-width", window: window) { $0.switchPresetColumnWidth() }
         case .maximizeColumn:
-            return try onWorkspace("maximize-column") { $0.toggleMaximizedColumn() }
+            return try onWorkspace("maximize-column", window: window) { $0.toggleMaximizedColumn() }
         case .balanceSizes:
-            return try onWorkspace("balance-sizes") { $0.balanceSizes(); return true }
+            return try onWorkspace("balance-sizes", window: window) { $0.balanceSizes(); return true }
         case .clearMinimumSizes:
             try tiling().clearMinimumSizes()
             return "cleared minimum sizes"
@@ -202,11 +202,12 @@ enum Dispatcher {
 
     // MARK: Workspace changes
 
-    /// Runs a change on the focused window's workspace; `change` returns false when there was nothing to do, which
-    /// succeeds like `workspace N` on the workspace showing: the window is already where it was asked to go.
-    private static func onWorkspace(_ name: String, _ change: (inout Workspace) -> Bool) throws(Refusal) -> String {
-        switch try tiling().command(change) {
-        case .notTiled: throw Refusal("\(name): the focused window is not tiled")
+    /// Runs a change on the workspace of `window`, a rule's, or of the focused window; `change` returns false when
+    /// there was nothing to do, which succeeds like `workspace N` on the workspace showing: the window is already
+    /// where it was asked to go.
+    private static func onWorkspace(_ name: String, window: WindowID?, _ change: (inout Workspace) -> Bool) throws(Refusal) -> String {
+        switch try tiling().command(on: window, change) {
+        case .notTiled: throw Refusal("\(name): \(window.map { "window \($0)" } ?? "the focused window") is not tiled")
         case .ran(false): return "\(name): nothing to do"
         case .ran(true): return name
         }
