@@ -169,12 +169,12 @@ final class Coordinator {
         }
         if [.frontApp, .windowReorder, .windowCreate].contains(event.kind) { syncFocus() }
         if [.frontApp, .windowReorder].contains(event.kind) {
-            // The front window settles a few ms after the event, as the border manager also knows: Cmd-` or a click
-            // between one app's windows can report the previous window still in front.
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(20)) { [weak self] in
-                self?.syncFocus()
-                self?.flush()
-                self?.restackFloating()
+            focusState.frontWindow.note { [weak self] in
+                guard let self else { return }
+                syncFocus()
+                flush()
+                restackFloating()
+                borders?.frontWindowSettled()
             }
         }
         flush()

@@ -20,7 +20,7 @@ final class BorderManager {
     private var pending = (refocus: false, all: false, ids: Set<WindowID>(), moved: Set<WindowID>())
     private var flushScheduled = false
     /// Whether a delayed focus check is on its way: a burst of activations and reorders needs only one.
-    private var refocusScheduled = false
+    private let laterRefocus = Delayed()
     /// Windows whose borders are stretched and due to be drawn for their size. See `settle`.
     private var settling: Set<WindowID> = []
     /// Windows the Dock is minimizing or restoring, by the Space it holds them on meanwhile. WindowServer calls a
@@ -82,10 +82,8 @@ final class BorderManager {
             pending.refocus = true
             pending.all = true
         case .frontApp, .windowReorder:
+            // Looked at again once the front window has settled: see `frontWindowSettled`.
             pending.refocus = true
-            // The new app's front window can settle a few ms after the app (JankyBorders waits 20 ms), and a click
-            // between one app's windows can report the previous one in front for a few ms.
-            scheduleRefocus()
         case .windowUpdate:
             // A window moving or resizing sends these every frame and its focus doesn't change: checking focus is a
             // window-server query that took up to 30 ms, a third of the main thread while windows animated.
@@ -133,6 +131,13 @@ final class BorderManager {
         }
     }
 
+    /// The front window has had its moment after a change of front app or window order. This look stands for one
+    /// owed later, as while borders are tracked: 100 ms was long for a border to show the wrong window focused.
+    func frontWindowSettled() {
+        laterRefocus.cancel()
+        refocus()
+    }
+
     private func scheduleFlush() {
         guard !flushScheduled else { return }
         flushScheduled = true
@@ -140,12 +145,8 @@ final class BorderManager {
     }
 
     private func scheduleRefocus(after delay: Int = 20) {
-        guard !refocusScheduled else { return }
-        refocusScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
-            self?.refocusScheduled = false
-            self?.refocus()
-        }
+        guard !laterRefocus.isWaiting else { return }
+        laterRefocus.schedule(after: Double(delay) / 1000) { [weak self] in self?.refocus() }
     }
 
     /// Does what the events since the last flush asked for: focus first, then the borders.

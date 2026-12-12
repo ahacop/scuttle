@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 
 /// Polls every 10 ms until the condition holds or the time is up. True if it held.
 func waitUntil(_ seconds: Double, _ condition: () -> Bool) -> Bool {
@@ -39,5 +40,61 @@ final class Delayed {
     func cancel() {
         work?.cancel()
         work = nil
+    }
+
+    /// Whether work is waiting to run.
+    var isWaiting: Bool { work != nil }
+}
+
+/// `Delayed` for each of several things, such as windows: work for one replaces only that one's.
+final class DelayedEach<Key: Hashable> {
+    private var work: [Key: DispatchWorkItem] = [:]
+
+    /// Runs `body` after `seconds`, in place of any work still waiting for `key`.
+    func schedule(_ key: Key, after seconds: Double, _ body: @escaping () -> Void) {
+        work[key]?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.work[key] = nil
+            body()
+        }
+        work[key] = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    /// Drops the work still waiting for `key`, if any.
+    func cancel(_ key: Key) {
+        work.removeValue(forKey: key)?.cancel()
+    }
+}
+
+/// A look owed a moment after each of a run of events, for what they changed to settle: once `seconds` after the
+/// first, and, if more came meanwhile, once more `seconds` after the last. However many events a run has, it is
+/// looked at twice at most, and no event is looked at sooner than `seconds` after it. Main thread only.
+final class Settling {
+    private let seconds: Double
+    private var waiting = false
+    private var latest: CFTimeInterval = 0
+
+    init(after seconds: Double) {
+        self.seconds = seconds
+    }
+
+    /// An event arrived. `look` runs once what it changed has had its moment.
+    func note(_ look: @escaping () -> Void) {
+        latest = CACurrentMediaTime()
+        guard !waiting else { return }
+        wait(seconds, look)
+    }
+
+    private func wait(_ delay: Double, _ look: @escaping () -> Void) {
+        waiting = true
+        let began = CACurrentMediaTime()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            waiting = false
+            look()
+            // An event since this wait began has not had its moment yet.
+            if latest > began { wait(max(0, latest + seconds - CACurrentMediaTime()), look) }
+        }
     }
 }

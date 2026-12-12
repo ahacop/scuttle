@@ -23,6 +23,10 @@ struct FocusState {
     var repair: FocusRepair?
     /// The check that focuses another window after the focused one closed or was minimized.
     let check = Delayed()
+    /// The front window settles a few ms after the event that changes it: Cmd-` or a click between one app's
+    /// windows can report the previous window still in front, and a new app's front window can come a few ms
+    /// after the app (JankyBorders waits 20 ms). The workspaces and the borders look again together then.
+    let frontWindow = Settling(after: 0.02)
 
     /// The window that has focus as far as scuttle is concerned: the one it just focused, while that stands.
     var owner: WindowID? {

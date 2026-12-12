@@ -89,7 +89,7 @@ final class WindowModel {
     private(set) var seededAt = Date.distantFuture
     private var observers: [(WindowEvent) -> Void] = []
     /// Windows that moved lately, by the full re-read each gets once it has been still for a moment. See `moved`.
-    private var settling: [WindowID: DispatchWorkItem] = [:]
+    private let settling = DelayedEach<WindowID>()
 
     private let ownPID = getpid()
 
@@ -185,7 +185,7 @@ final class WindowModel {
 
     // `pid` is the raw event's, published when the model did not know the window.
     private func remove(_ id: WindowID, kind: ScuttleEventKind, pid: pid_t = 0) {
-        settling.removeValue(forKey: id)?.cancel()
+        settling.cancel(id)
         guard let window = windows.removeValue(forKey: id) else {
             publish(kind, .none, pid: pid)
             return
@@ -198,7 +198,7 @@ final class WindowModel {
     /// Does nothing for a window the model does not know.
     func refresh(_ id: WindowID, kind: ScuttleEventKind = .windowUpdate) {
         // Any full read supersedes the one waiting for the window to settle.
-        settling.removeValue(forKey: id)?.cancel()
+        settling.cancel(id)
         guard var window = windows[id] else { return }
         let info = windowInfo(id)
         guard info.exists else { return remove(id, kind: kind) }
@@ -218,10 +218,7 @@ final class WindowModel {
         window.frame = frame
         windows[id] = window
         publish(kind, .updated(window, frameOnly: true), pid: window.pid)
-        settling[id]?.cancel()
-        let settle = DispatchWorkItem { [weak self] in self?.refresh(id) }
-        settling[id] = settle
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: settle)
+        settling.schedule(id, after: 0.1) { [weak self] in self?.refresh(id) }
     }
 
     // nil for scuttle's own windows, windows that are already gone and child windows.
