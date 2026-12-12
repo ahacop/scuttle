@@ -58,19 +58,8 @@ final class Coordinator {
     lazy var placeholders = DragPlaceholders()
     /// Called when the focused window changes.
     var onFocusChange: (() -> Void)?
-    private(set) var lastFocused: WindowID?
-    /// The focused display just before `lastFocused` took focus.
-    private(set) var displayBeforeFocus: DisplayID?
-    /// A window scuttle just focused, and until when focus reads that disagree are taken as stale.
-    private var focusing: (id: WindowID, until: Date)?
-    /// A focus loss to no window remains attributable until another window or user input supersedes it.
-    private var focusDeparture = FocusDeparture()
-    /// Windows last seen minimized, so only the moment a window is minimized counts as it leaving its Space.
-    /// Kept apart from `tracked`: a window can be minimized before the coordinator takes note of it.
-    private var minimizedIDs: Set<WindowID> = []
-    /// The check that focuses another window after the focused one closed or was minimized. See `scheduleRefocus`.
-    private let refocusCheck = Delayed()
-    private var refocus: FocusRepair?
+    /// Where focus is, and what is owed after the focused window leaves. See FocusTracking.swift.
+    var focusState = FocusState()
 
     init(displays: DisplayModel, config: Config, applier: FrameApplier = FrameApplier(),
          windowFacts: WindowFactsCache = WindowFactsCache(), model: WindowModel = WindowModel()) {
@@ -424,115 +413,9 @@ final class Coordinator {
         windowFacts.forget(id)
         applier.forget(id)
         animator.forget(id)
-        minimizedIDs.remove(id)
-        focusDeparture.forget(id)
+        focusState.forget(id)
         guard let space = tracked.removeValue(forKey: id)?.stage.space, !takeOverTile(of: id, in: space) else { return }
         edit(space) { $0.remove(id) }
-    }
-
-    /// The front app's frontmost document window on a current Space, if there is one.
-    var focusedWindow: WindowID? { frontDocumentWindow() }
-
-    private var focusOwner: WindowID? {
-        if let focusing, Date() < focusing.until { return focusing.id }
-        return lastFocused
-    }
-
-    /// Focuses a window, raising it and activating its app. For a moment after, focus events that still
-    /// report the previous window are ignored, so they do not pull the workspaces back to it.
-    func focus(_ id: WindowID) {
-        cancelRefocus()
-        guard let window = model.windows[id] else { return }
-        focusing = (id, Date() + 0.5)
-        focusWindow(pid: window.pid, id: id) { [applier] pid, id in applier.raiseForFocus(pid: pid, id: id) }
-    }
-
-    /// Follows focus into the workspaces, so new windows land beside the focused one.
-    private func syncFocus() {
-        let id = FocusRead.window()
-        let deferring = focusing.map { $0.id != id && Date() < $0.until } ?? false
-        if id != lastFocused {
-            // Before the override goes: a new window can take focus before it shows. See Adoption.swift.
-            displayBeforeFocus = displays.focusedDisplay(window: lastFocused)?.uuid
-            if !deferring {
-                let input = RefocusInput.current
-                let previous = lastFocused.map(windowInfo)
-                focusDeparture.changed(from: lastFocused, to: id, input: input,
-                                       departed: previous.map { !$0.exists || $0.isMinimized } ?? true)
-                if let refocus, !refocus.allows(keyboard: keyboardWindow(), input: input) { clearRefocus() }
-            }
-            lastFocused = id
-            // Only a window takes focus from a display focused without one, not an app with no window here.
-            if id != nil { displays.focusOverride = nil }
-            onFocusChange?()
-        }
-        if deferring { return }
-        focusing = nil
-        guard let id, let key = tiledSpace(of: id), workspaces[key]?.focused != id else { return }
-        edit(key) { $0.focus(id) }
-    }
-
-    // MARK: Focus after a window leaves
-
-    /// Capture ownership and input before tracking can block on AX or remove the window's placement.
-    private func focusRepair(by window: Window, removed: Bool) -> FocusRepair? {
-        let minimized = !removed && window.isMinimized && minimizedIDs.insert(window.id).inserted
-        if removed || !window.isMinimized { minimizedIDs.remove(window.id) }
-        defer { if removed || minimized { focusDeparture.forget(window.id) } }
-        guard removed || minimized else { return nil }
-        let current = RefocusInput.current
-        guard let stage = tracked[window.id]?.stage, stage.isClassified,
-              focusDeparture.hadFocus(window.id, focused: focusOwner, input: current),
-              let space = stage.space ?? window.spaceID
-                ?? displays.display(containing: window.frame)?.currentSpaceID else { return nil }
-        return FocusRepair(leaving: RefocusWindow(id: window.id, pid: window.pid, space: space,
-                                                  display: displays.display(containingSpace: space)?.uuid), removed: removed, input: current)
-    }
-
-    /// A focus command takes precedence even when it focuses an empty display and never changes the key window.
-    func cancelRefocus() {
-        clearRefocus()
-        focusDeparture.cancel(focused: lastFocused, input: .current)
-    }
-
-    private func clearRefocus() {
-        refocusCheck.cancel()
-        refocus = nil
-    }
-
-    private func keyboardWindow() -> RefocusWindow? {
-        let id: WindowID
-        switch keyWindow() {
-        case .unknown: return nil
-        case .none: return RefocusWindow(id: nil, pid: 0, space: nil, display: nil)
-        case .window(let window): id = window
-        }
-        let space = windowSpace(id)
-        return RefocusWindow(id: id, pid: windowInfo(id).pid, space: space,
-                             display: isVisible(space) ? displays.display(containingSpace: space)?.uuid : nil)
-    }
-
-    /// Use the same successor as move-away and the layout's stacking. AX can still name the closing window when
-    /// its WindowServer event arrives, so allow macOS one short settling interval. New input, an unrelated key
-    /// window, a focus command or display/Space change invalidates it; this is not a delayed focus command.
-    private func scheduleRefocus(_ request: FocusRepair) {
-        clearRefocus()
-        guard let id = request.leaving.id, let space = request.leaving.space, dragging == nil, !leftMouseButtonDown,
-              let successor = workspaces[space]?.focused, successor != id else { return }
-        refocus = request
-        refocusCheck.schedule(after: 0.15) { [weak self] in
-            guard let self, refocus == request else { return }
-            refocus = nil
-            guard laysOut, isVisible(space), displays.focusOverride == nil,
-                  !leftMouseButtonDown,
-                  let target = workspaces[space]?.focused, target != id,
-                  model.windows[target]?.isNormal == true else { return }
-            guard request.allows(keyboard: keyboardWindow(), input: .current),
-                  let pid = model.windows[target]?.pid,
-                  let app = NSRunningApplication(processIdentifier: pid), !app.isHidden, !app.isTerminated else { return }
-            log("focus: \(id) left Space \(space), focused \(target)")
-            focus(target)
-        }
     }
 
     /// The workspace of a user Space, numbered or not, created on first use. Nil for full-screen Spaces.
