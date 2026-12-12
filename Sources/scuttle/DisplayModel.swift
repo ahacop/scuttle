@@ -124,6 +124,9 @@ final class DisplayModel {
     /// observer whose own work re-reads the displays has the rest called from within, so each has its own.
     private(set) var change = DisplayChange()
     private let readSnapshot: (() -> [Display])?
+    /// The Space a switch scuttle asked for is taking a display to, nil when none is under way: the Spaces it
+    /// passes on the way are not ones it settled on.
+    private let switchTarget: (DisplayID) -> SpaceID?
     /// The Space each display was on before its current one, by display UUID, for back-and-forth.
     private var previousSpaceIDs: [DisplayID: SpaceID] = [:]
     /// The Space each display last settled on: a swipe passes through the Spaces between, which don't count.
@@ -140,8 +143,10 @@ final class DisplayModel {
     /// focused window's display until focus next changes.
     var focusOverride: DisplayID?
 
-    init(readSnapshot: (() -> [Display])? = nil) {
+    init(readSnapshot: (() -> [Display])? = nil,
+         switchTarget: @escaping (DisplayID) -> SpaceID? = { SpaceSwitcher.shared.target(on: $0) }) {
         self.readSnapshot = readSnapshot
+        self.switchTarget = switchTarget
     }
 
     /// Reads the displays and follows their changes from then on. Call once.
@@ -170,7 +175,7 @@ final class DisplayModel {
         let fresh = readSnapshot?() ?? readDisplays()
         // Also when nothing else changed: a swipe that gave up settles where it already was.
         for display in fresh {
-            if let target = SpaceSwitcher.shared.target(on: display.uuid), target != display.currentSpaceID { continue }
+            if let target = switchTarget(display.uuid), target != display.currentSpaceID { continue }
             if let settled = settledSpaceIDs[display.uuid], settled != display.currentSpaceID {
                 previousSpaceIDs[display.uuid] = settled
             }

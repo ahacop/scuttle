@@ -32,6 +32,23 @@ struct DisplayChangeTests {
         #expect(change.shown.isEmpty)
     }
 
+    @Test func `The Spaces a switch passes through are not the one to go back to`() {
+        var snapshot = [display("a", spaces: [10, 20, 30], current: 10)]
+        var target: SpaceID? = 30
+        let model = DisplayModel(readSnapshot: { snapshot }, switchTarget: { _ in target })
+        model.reconcile()
+        for space: SpaceID in [20, 30] {
+            snapshot = [display("a", spaces: [10, 20, 30], current: space)]
+            model.reconcile()
+        }
+        target = nil
+        model.reconcile()
+        #expect(model.previousSpace(on: snapshot[0]) == nil, "nowhere was settled on before the switch began")
+        snapshot = [display("a", spaces: [10, 20, 30], current: 20)]
+        model.reconcile()
+        #expect(model.previousSpace(on: snapshot[0]) == 30)
+    }
+
     @Test func `An observer called from within another's re-read is told of everything since it last looked`() {
         var snapshot = [display("a", current: 10)]
         let model = DisplayModel(readSnapshot: { snapshot })
