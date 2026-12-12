@@ -171,17 +171,17 @@ private struct OnScreenWindows {
         var blocked = false
         var candidates: [(id: WindowID, rect: CGRect)] = []
         for w in info {
-            let layer = w[kCGWindowLayer as String] as? Int
+            let layer = listedLayer(w)
             if layer == menuLevel || layer == modalLevel { blocked = true }
             guard let layer, levels.contains(layer) else { continue }
             let id = listedID(w)
-            if w[kCGWindowOwnerPID as String] as? pid_t == own {
+            if listedPID(w) == own {
                 // scuttle is an accessory app, so a dialog of its own never makes it the front app: the front
                 // app's focused window stays a tile, and only the window list shows the dialog.
                 if id.flatMap({ AppState.shared.coordinator?.isBorderWindow($0) }) != true { blocked = true }
                 continue
             }
-            guard let id, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0, let rect = listedFrame(w) else { continue }
+            guard let id, listedIsOpaque(w), let rect = listedFrame(w) else { continue }
             candidates.append((id, rect))
         }
         self.blocked = blocked

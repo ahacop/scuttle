@@ -25,10 +25,10 @@ func windowList() -> [WindowInfo] {
         guard let id = listedID(w) else { return nil }
         let window = WindowInfo(
             id: id,
-            pid: w[kCGWindowOwnerPID as String] as? pid_t ?? 0,
+            pid: listedPID(w) ?? 0,
             app: w[kCGWindowOwnerName as String] as? String ?? "",
             frame: listedFrame(w) ?? .zero)
-        guard w[kCGWindowLayer as String] as? Int == 0, (w[kCGWindowAlpha as String] as? Double ?? 0) > 0,
+        guard listedLayer(w) == 0, listedIsOpaque(w),
               window.app != "Dock", window.app != "WindowServer", window.pid != getpid(),
               window.frame.width > 40, window.frame.height > 40,
               windowInfo(window.id).isOrderedIn else { return nil }

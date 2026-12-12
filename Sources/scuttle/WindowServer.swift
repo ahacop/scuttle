@@ -72,6 +72,21 @@ func listedFrame(_ entry: [String: Any]) -> CGRect? {
     (entry[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
 }
 
+/// The owner of an entry of `windowListing`.
+func listedPID(_ entry: [String: Any]) -> pid_t? {
+    entry[kCGWindowOwnerPID as String] as? pid_t
+}
+
+/// The level of an entry of `windowListing`: 0 for an app's ordinary windows.
+func listedLayer(_ entry: [String: Any]) -> Int? {
+    entry[kCGWindowLayer as String] as? Int
+}
+
+/// Whether an entry of `windowListing` can be seen at all: apps keep fully transparent windows around.
+func listedIsOpaque(_ entry: [String: Any]) -> Bool {
+    (entry[kCGWindowAlpha as String] as? Double ?? 0) > 0
+}
+
 /// Windows front to back: the on-screen ones, or with `.optionAll` every Space's.
 func windowOrder(_ options: CGWindowListOption = .optionOnScreenOnly) -> [WindowID] {
     windowListing(options).compactMap(listedID)

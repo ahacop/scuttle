@@ -492,7 +492,7 @@ final class Coordinator {
         var frames: [WindowID: CGRect] = [:]
         for (id, entry) in tracked where entry.stage == .floating && id != dragging {
             guard let window = model.windows[id], window.spaceID == key, window.pid != focusedApp,
-                  window.level == 0, window.isDocument, window.isOrderedIn, window.isVisible, !window.isMinimized
+                  window.isNormal, window.isShown
             else { continue }
             frames[id] = window.frame
         }

@@ -29,6 +29,10 @@ struct Window {
     // Tileable: normal layer, on screen, visible (not minimized), a document window rather than a sheet,
     // panel or popup.
     var isNormal: Bool { level == 0 && isOrderedIn && isVisible && isDocument }
+
+    /// On screen for certain, whatever kind of window it is: ordered in, visible and not minimized. The window
+    /// server can still call a window visible for a moment after it is minimized.
+    var isShown: Bool { isOrderedIn && isVisible && !isMinimized }
 }
 
 struct WindowEvent {

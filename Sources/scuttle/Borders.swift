@@ -223,7 +223,7 @@ final class BorderManager {
             return
         }
         // Minimized windows land here too (they are still documents, just not visible), so the border hides.
-        guard window.isOrderedIn, window.isVisible, !window.isMinimized, window.spaceID.map(visibleSpaces.contains) == true,
+        guard window.isShown, window.spaceID.map(visibleSpaces.contains) == true,
               !MissionControl.shared.active, !inDock.values.contains(where: { $0.contains(window.id) }) else {
             tracker.remove(window.id)
             borders[window.id]?.hide()

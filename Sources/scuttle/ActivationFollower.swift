@@ -211,7 +211,7 @@ enum ActivationFollower {
 func normalWindows(of pid: pid_t, _ options: CGWindowListOption) -> [WindowID] {
     let known = AppState.shared.coordinator?.model.windows ?? [:]
     return windowListing(options).compactMap { w in
-        guard w[kCGWindowOwnerPID as String] as? pid_t == pid, w[kCGWindowLayer as String] as? Int == 0,
+        guard listedPID(w) == pid, listedLayer(w) == 0,
               let id = listedID(w), known[id]?.isNormal == true else { return nil }
         return id
     }

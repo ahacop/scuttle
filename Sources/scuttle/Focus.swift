@@ -26,7 +26,7 @@ func axTakeFocus(_ element: AXUIElement) -> AXError {
 }
 
 func windowPID(_ wid: WindowID) -> pid_t? {
-    windowListing(.optionIncludingWindow, relativeTo: wid).first?[kCGWindowOwnerPID as String] as? pid_t
+    windowListing(.optionIncludingWindow, relativeTo: wid).first.flatMap(listedPID)
 }
 
 // `timeout` (seconds) bounds how long AX calls on the app and the window may block. There is no default:
