@@ -82,9 +82,6 @@ final class WorkspaceSlide {
         if let displays { displaysChanged(displays) }
     }
 
-    /// The Space a display is headed to while its slide waits for the image to slide out.
-    func destination(on uuid: DisplayID) -> SpaceID? { flights[uuid]?.target }
-
     /// Switches the display to `target`, sliding when it can. `downward`: the workspace arriving is below the one
     /// being left, so the view moves down to it and the content up. As `switchSpace(toSpaceID:on:landed:)`
     /// otherwise: false if the display is already there.
@@ -97,7 +94,7 @@ final class WorkspaceSlide {
         // showing it, so there is nothing to take an image of or to compare the target with. The switcher takes the
         // new target after the one on its way, without a slide. Compared with the display's Space instead, a switch
         // back while the first still slid was refused, and left the display where the first was going.
-        if SpaceSwitcher.shared.destination(on: display.uuid) != nil {
+        if SpaceSwitcher.shared.isMoving(display.uuid) {
             return scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
         }
         guard display.currentSpaceID != target else {
@@ -112,6 +109,8 @@ final class WorkspaceSlide {
         }
         let flight = Flight(target: target)
         flights[display.uuid] = flight
+        // Until the switch is asked for, under the panel: the display is headed there for whoever asks meanwhile.
+        SpaceSwitcher.shared.hold(target, on: display.uuid)
         let leaving = display.currentSpaceID
         var begun = false
         let begin = { [weak self] in
@@ -131,7 +130,7 @@ final class WorkspaceSlide {
                     image = whole.cropping(to: CGRect(x: 0, y: barHeight * k, width: CGFloat(whole.width), height: CGFloat(whole.height) - barHeight * k))
                 }
                 guard let image else {
-                    flights[display.uuid] = nil
+                    end(display.uuid)
                     scuttle.switchSpace(toSpaceID: target, on: display, landed: landed)
                     return
                 }
@@ -276,6 +275,7 @@ final class WorkspaceSlide {
     /// Takes the display's panel away now. A slide still waiting for its first image never switches.
     private func end(_ uuid: DisplayID) {
         guard let flight = flights.removeValue(forKey: uuid) else { return }
+        SpaceSwitcher.shared.release(on: uuid)
         flight.panel?.orderOut(nil)
         flight.panel = nil
     }

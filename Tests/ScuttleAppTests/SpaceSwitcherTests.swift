@@ -41,6 +41,27 @@ struct SpaceSwitcherTests {
         }
     }
 
+    @Test func aHeldDestinationIsWhereTheDisplayIsHeadedUntilItsSwitchIsAskedForOrGivenUp() {
+        let w = World()
+        w.switcher.hold(15, on: "A")
+        #expect(w.switcher.destination(on: "A") == 15)
+        #expect(w.switcher.destination(on: "B") == nil)
+        // Nothing moves and nothing is announced: the slide's picture is not up yet.
+        #expect(!w.switcher.switching && !w.switcher.isMoving("A"))
+        #expect(w.switcher.target(on: "A") == nil)
+        #expect(w.posts.isEmpty && w.targets.isEmpty)
+
+        w.switcher.release(on: "A")
+        #expect(w.switcher.destination(on: "A") == nil)
+
+        // The request takes the hold's place, and a landing leaves nothing behind.
+        w.switcher.hold(15, on: "A")
+        #expect(w.switcher.request(16, on: "A"))
+        #expect(w.switcher.destination(on: "A") == 16)
+        w.observe(16)
+        #expect(w.switcher.destination(on: "A") == nil)
+    }
+
     @Test func stalledMovementIsNeverRetriedAndSpacesOnTheWayAreNotLandings() {
         let w = World()
         var landed = 0

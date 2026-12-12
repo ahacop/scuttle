@@ -20,8 +20,7 @@ func switchSpace(toSpaceID target: SpaceID, on display: Display, landed: (() -> 
 
 /// The Space the display is on, or is switching to while a switch is in flight, or a slide waits to start one.
 func targetSpaceID(on display: Display) -> SpaceID {
-    WorkspaceSlide.shared.destination(on: display.uuid) ?? SpaceSwitcher.shared.destination(on: display.uuid)
-        ?? display.currentSpaceID
+    SpaceSwitcher.shared.destination(on: display.uuid) ?? display.currentSpaceID
 }
 
 // Native movement is not cancellable. Keep its ownership until WindowServer acknowledges the posted
@@ -57,6 +56,9 @@ final class SpaceSwitcher {
     private let clock: () -> UInt64
     private let pollAutomatically: Bool
     private var flights: [DisplayID: Flight] = [:]
+    /// Where a display is to go once whoever holds it asks for the switch: a slide between workspaces, until its
+    /// picture of the screen is up. Nothing moves and nothing is announced for it.
+    private var held: [DisplayID: SpaceID] = [:]
     private var timer: Timer?
     // Cursor warping pumps the run loop. Neither polls nor reentrant requests may post inside a post.
     private var posting = false
@@ -103,15 +105,26 @@ final class SpaceSwitcher {
     /// The logical target; nil after give-up so workspace hooks can settle the failed request.
     func target(on uuid: DisplayID) -> SpaceID? { flights[uuid]?.request?.target }
 
-    /// Where the display is still headed, including a late native landing after logical give-up.
-    /// Command resolution must not mistake the currently observed Space for a settled destination.
-    func destination(on uuid: DisplayID) -> SpaceID? { target(on: uuid) ?? flights[uuid]?.posted }
+    /// Where the display is still headed, including a destination held for a switch not asked for yet and a late
+    /// native landing after logical give-up. This is the one answer to it: command resolution must not mistake the
+    /// currently observed Space for a settled destination.
+    func destination(on uuid: DisplayID) -> SpaceID? { held[uuid] ?? target(on: uuid) ?? flights[uuid]?.posted }
+
+    /// Whether a switch has been asked for on the display and is not over, a held destination aside.
+    func isMoving(_ uuid: DisplayID) -> Bool { flights[uuid] != nil }
+
+    /// Holds `target` as the display's destination until a switch is requested on it or the hold is released.
+    func hold(_ target: SpaceID, on uuid: DisplayID) { held[uuid] = target }
+
+    /// Gives up a held destination: the display stays where it is headed otherwise.
+    func release(on uuid: DisplayID) { held[uuid] = nil }
 
     /// Includes unacknowledged native movement whose logical request has timed out.
     var switching: Bool { !flights.isEmpty }
 
     /// `slide`: the seconds to slide to the Space for, where it is the next one along; 0 cuts to the Space.
     func request(_ target: SpaceID, on uuid: DisplayID, slide: Double = 0, landed: (() -> Void)? = nil) -> Bool {
+        held[uuid] = nil
         let previous = flights[uuid]?.request?.target
         if flights[uuid] == nil {
             guard currentSpace(uuid) != target else { return false }
