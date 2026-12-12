@@ -11,7 +11,8 @@ tour:
     text: Move it right
   - keys: [drag]
     do: drag
-    text: Or with the mouse, drag this window by its label past a neighbour
+    times: 2
+    text: Or with the mouse, drag this window by its label past a neighbour, and back
 go_on: Focus the next window
 ---
 

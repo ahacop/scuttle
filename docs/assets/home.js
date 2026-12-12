@@ -682,10 +682,13 @@
     cancelAnimationFrame(drag.frame);
     drag = null;
     if (!dragged) return;
-    // A window's prompt to drag it is done once a drag has moved it.
+    // A window's prompt to drag it counts each drag that moved it, and is done after as many as it asks for
+    // (data-times): there and back leaves the windows in the order the tour goes through them.
     var prompt = column.querySelector('.try[data-do="drag"]:not(.done)');
     if (prompt && prompt.offsetParent && Array.prototype.indexOf.call(column.parentElement.children, column) !== index) {
-      prompt.classList.add("done");
+      var count = (Number(prompt.dataset.count) || 0) + 1;
+      prompt.dataset.count = count;
+      if (count >= (Number(prompt.dataset.times) || 1)) prompt.classList.add("done");
       pending();
     }
     var from = column.getBoundingClientRect().left;

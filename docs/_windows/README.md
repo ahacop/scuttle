@@ -18,7 +18,7 @@ Front matter:
 | `moves` | `true` on the window that scrolling on from moves to the workspace below. |
 
 Commands for `do`: `focus left`, `focus right`, `workspace up`, `workspace down`, `move left`, `move right`,
-`send up`, `send down`, `width preset`, `width maximize`, `width wider`, `width narrower`, `overview`, and `drag`: not a key but a step done with the mouse, ticked once the window has been dragged past a neighbour.
+`send up`, `send down`, `width preset`, `width maximize`, `width wider`, `width narrower`, `overview`, and `drag`: not a key but a step done with the mouse, ticked once the window has been dragged past a neighbour, or with `times: 2` once it has been dragged there and back.
 
 A demo is `{% include demo.html file="name.webp" alt="..." %}`, which shows `assets/demos/name.webp`, or a grey
 box with its name until the file exists.
