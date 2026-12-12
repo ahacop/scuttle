@@ -375,6 +375,25 @@ class SlideTests(unittest.TestCase):
         self.assertEqual(slide.measure(holed, 2, 80, 1.0, 1.0)["bare"], round(100 * 12 / slide.H))
         self.assertIsNone(slide.measure(whole, 2, 80, 1.0)["bare"])
 
+    def bar(self, shift=0):
+        """A menu bar: dark, with light items at uneven places, `shift` pixels to the right of where it belongs
+        and black where that uncovers it."""
+        row = bytearray(40 if (x // 7) % 5 in (1, 3) or x % 61 < 9 else 200 for x in range(slide.BAR_W))
+        moved = bytearray(row[x - shift] if 0 <= x - shift < slide.BAR_W else 0 for x in range(slide.BAR_W))
+        return bytes(moved) * slide.BAR_H
+
+    def test_a_menu_bar_standing_sideways_is_a_jolt(self):
+        """The Dock's own Space switch shows the screen a third of its width to one side for a frame."""
+        self.assertEqual(slide.sideways(self.bar(slide.BAR_W // 3), self.bar()), round(100 / 3))
+        self.assertEqual(slide.sideways(self.bar(-slide.BAR_W // 4), self.bar()), -25)
+
+    def test_a_menu_bar_in_its_place_is_no_jolt(self):
+        self.assertEqual(slide.sideways(self.bar(), self.bar()), 0)
+        # One item changing, as a clock does, is not the bar moving.
+        ticked = bytearray(self.bar())
+        ticked[400:420] = bytes(20)
+        self.assertEqual(slide.sideways(bytes(ticked), self.bar()), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

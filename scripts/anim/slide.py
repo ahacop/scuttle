@@ -44,14 +44,14 @@ screen that changed once the slide was over. It must slide, and over APPEARED it
 picture slid to, and appeared as the slide gave way, as it once did. That picture is put together, so not POP.
 
 - jolt: frames on which the menu bar stood sideways of where it is before and after, and how far. It is one frame
-  of the Dock's own sideways Space transition, which the instant switch draws on most switches, slide or not: two
-  Spaces side by side, with every window shown on all Spaces, the slide's panel among them at any level, drawn on
-  both. Reported, not a failure: nothing scuttle draws can cover it. 20% with the swipe's progress at 1 throughout;
-  10% begun at 0 and carried in at 1.12; at 0 throughout the Dock did not switch at all
+  of the Dock's own sideways Space transition, which the instant switch draws on most switches: two Spaces side by
+  side, with every window shown on all Spaces drawn on both. It is the flash seen partway through a slide, and any
+  fails: every release from 0.12 to 0.22 showed it on five to eight switches in ten, and 0.23, which keeps the
+  slide's panel in a Space above the desktops and the menu bar under a picture of itself, on none.
 
 and `slide-<n>-<workspace>.png` in the run directory: the 24 frames from two before the first change, 6 by 4.
 
-Usage: slide.py <run dir> [--json]. Exits 1 if any switch flashed or cut, the first to a workspace included: scuttle
+Usage: slide.py <run dir> [--json]. Exits 1 if any switch flashed, jolted or cut, the first to a workspace included: scuttle
 puts together an image of a workspace it hasn't shown yet.
 """
 import csv
@@ -284,6 +284,9 @@ def main():
             failed.append(f"{command} (switch {n}) was refused: {replies[n]}")
         if row["flash"] > FLASH and held:
             failed.append(f"{command} (switch {n}) flashed: the cover went back {row['flash']}% of the way")
+        if row["jolt"]:
+            failed.append(f"{command} (switch {n}) flashed the Dock's own switch: the menu bar stood "
+                          f"{max(row['jolt'], key=abs)}% of the width sideways on {len(row['jolt'])} frame(s)")
         if row["frames"] <= 1 and not row["interrupted"] and not row["retarget"]:
             failed.append(f"{command} (switch {n}) cut instead of sliding")
         if (row["bare"] or 0) > FLASH and held:

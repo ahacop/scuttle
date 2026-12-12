@@ -3,10 +3,13 @@
 
 Borders get colours nothing else on screen has and gaps wide enough that two neighbours' borders don't touch, so
 pixels.py can tell every border from the wallpaper and from the next one in the recording. Further settings come
-as `table.key=value` arguments, such as `animations.resize=instant`.
+as `table.key=value` arguments, such as `animations.resize=instant`. ANIM_BASE_CONFIG names a config to start from
+instead of yours, as history.sh does: a release reads its config strictly, and yours may have keys an older one
+doesn't know.
 
 Usage: config.py <out.toml> [table.key=value ...]
 """
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -65,7 +68,7 @@ def parse(text):
 
 def main():
     out, settings = Path(sys.argv[1]), sys.argv[2:]
-    user = Path.home() / ".config/scuttle/scuttle.toml"
+    user = Path(os.environ.get("ANIM_BASE_CONFIG") or Path.home() / ".config/scuttle/scuttle.toml")
     config = tomllib.loads(user.read_text()) if user.exists() else {}
     borders = config.setdefault("borders", {})
     borders.update({"enabled": True, "width": WIDTH, "active-color": ACTIVE, "inactive-color": INACTIVE, "order": "below"})

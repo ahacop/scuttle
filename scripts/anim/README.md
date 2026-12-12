@@ -60,8 +60,12 @@ which must be empty, and returns to the workspace it started on. Don't touch the
   it, `pop` how much the last picture differs from the screen it gives way to, in percent of the screen at 192 by
   80, and over 1.5 either fails. A picture taken without the windows' shadows read 3 to 4 on both, which the
   cover never showed: it only counts the windows' colours. `settle` is how long after the slide the screen went on
-  changing, and `stall` the frames on which the slide stood still midway; both are shown, not failed. A switch
+  changing, and `stall` the frames on which the slide stood still midway; both are shown, not failed. `jolt` counts the
+  frames on which the menu bar stood sideways of its place: the Dock's own Space switch showing through, which is
+  the flash seen partway through a slide up to 0.22, and any fails. A switch
   that scuttle answered with an error fails.
+- `history.sh`, `history.py`: every animation recorded with each of several releases in turn, and each measure
+  release by release, with how much its runs vary; `--html` writes it as a page of charts. See below.
 - `table.py`: `ab.sh`'s runs side by side, a row per build under each condition, and with `--commands` per
   command: a change can help one kind of command and hurt another, which a run's totals hide.
 - `animcal.swift`, `cal.sh`, `cal.py`: calibration. See below.
