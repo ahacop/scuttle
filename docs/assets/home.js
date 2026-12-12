@@ -561,6 +561,21 @@
   }, true);
 
   // The list of keys: ? or the bar's button opens it, and the dialog closes itself on Esc.
+  // A click on a demo shows it as large as the window allows, over the page. A click anywhere or Escape closes it.
+  var lightbox = document.createElement("dialog");
+  lightbox.className = "lightbox";
+  lightbox.innerHTML = "<img alt=''>";
+  document.body.appendChild(lightbox);
+  workspaces.addEventListener("click", function (e) {
+    var demo = e.target.closest("img.demo");
+    if (!demo) return;
+    var picture = lightbox.firstChild;
+    picture.src = demo.currentSrc || demo.src;
+    picture.alt = demo.alt;
+    lightbox.showModal();
+  });
+  lightbox.addEventListener("click", function () { lightbox.close(); });
+
   var help = document.getElementById("help");
   var helpButton = document.getElementById("help-button");
   function toggleHelp() {
@@ -572,7 +587,7 @@
   if (help) help.addEventListener("click", function (e) { if (e.target === help) help.close(); });
 
   document.addEventListener("keydown", function (e) {
-    if (e.ctrlKey || e.metaKey || stacked.matches) return;
+    if (e.ctrlKey || e.metaKey || stacked.matches || lightbox.open) return;
     if (e.key === "?") {
       toggleHelp();
       return e.preventDefault();
