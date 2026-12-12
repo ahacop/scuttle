@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    {% capture title %}{{ site.title }} · {{ page.title }}{% endcapture %}
+    {% include head.html title=title %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="{{ '/assets/home.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+  </head>
+  <body>
+    <header class="bar">
+      {% include site-nav.html %}
+      <button type="button" class="help-button" id="help-button" title="Keys (?)" aria-label="Keys" aria-haspopup="dialog">?</button>
+      <span class="spaces" role="group" aria-label="Workspace">
+        <button type="button" data-workspace="0">1</button>
+        <button type="button" data-workspace="1">2</button>
+      </span>
+      {% include theme-toggle.html %}
+    </header>
+
+    <dialog class="help" id="help" aria-labelledby="help-title">
+      <h2 id="help-title">Keys</h2>
+      <p class="small">In the app each key is pressed with a modifier, Option (<kbd class="mod">⌥</kbd>) by default. On this page it isn't needed: if scuttle is running, it takes those keys before the browser gets them.</p>
+      <dl class="keys">
+        <dt><kbd class="mod">⌥</kbd><kbd>H</kbd> <kbd class="mod">⌥</kbd><kbd>L</kbd></dt>
+        <dd>Focus the window to the left or right</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>J</kbd> <kbd class="mod">⌥</kbd><kbd>K</kbd></dt>
+        <dd>Switch to the workspace below or above</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>Shift</kbd><kbd>H</kbd> <kbd class="mod">⌥</kbd><kbd>Shift</kbd><kbd>L</kbd></dt>
+        <dd>Move the window left or right</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>Shift</kbd><kbd>J</kbd> <kbd class="mod">⌥</kbd><kbd>Shift</kbd><kbd>K</kbd></dt>
+        <dd>Move the window to the workspace below or above, and follow it</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>R</kbd></dt>
+        <dd>Next preset width</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>F</kbd></dt>
+        <dd>Maximize the window, and again to restore it</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>=</kbd> <kbd class="mod">⌥</kbd><kbd>-</kbd></dt>
+        <dd>Wider or narrower by 50 points</dd>
+        <dt><kbd class="mod">⌥</kbd><kbd>O</kbd></dt>
+        <dd>Overview</dd>
+        <dt><kbd>?</kbd></dt>
+        <dd>This list. <kbd>Esc</kbd> closes it</dd>
+      </dl>
+      <p class="small">The arrow keys work as H J K L do. Scrolling walks the windows in order, and a window can be dragged along its strip.</p>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </dialog>
+
+    <main class="display" id="display">
+      <div class="workspaces" id="workspaces">
+        {{ content }}
+      </div>
+    </main>
+
+    {% include theme-script.html %}
+    <script src="{{ '/assets/home.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var buttons = document.querySelectorAll("[data-theme-choice]");
+        function show(choice) {
+          buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.themeChoice === choice)); });
+        }
+        buttons.forEach(function (b) {
+          b.addEventListener("click", function () {
+            var choice = b.dataset.themeChoice;
+            if (choice === "system") delete root.dataset.theme; else root.dataset.theme = choice;
+            try {
+              if (choice === "system") localStorage.removeItem("theme"); else localStorage.setItem("theme", choice);
+            } catch (e) {}
+            show(choice);
+            menu.open = false;
+          });
+        });
+        var menu = document.querySelector("details.theme");
+        // The bar's menus (the theme, and the manual's pages) close on a click elsewhere and on Escape.
+        var menus = document.querySelectorAll(".bar details");
+        document.addEventListener("click", function (e) {
+          menus.forEach(function (m) { if (!m.contains(e.target)) m.open = false; });
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") menus.forEach(function (m) { m.open = false; });
+        });
+        show(root.dataset.theme || "system");
+      })();
+    </script>

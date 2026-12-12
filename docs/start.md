@@ -1,8 +1,8 @@
 ---
 layout: default
-title: Documentation
-description: A scrolling tiling window manager for macOS.
-permalink: /
+title: Getting started
+description: What scuttle is, what it needs, and how to install, set up and remove it.
+permalink: /start/
 ---
 
 <img class="app-icon" src="{{ '/assets/icon.png' | relative_url }}" alt="scuttle's app icon: a red crab carrying a window" width="96" height="96">

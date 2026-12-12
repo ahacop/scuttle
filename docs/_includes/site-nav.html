@@ -1,0 +1,8 @@
+      {% comment %} The start of every page's bar: the icon, the name and the links to the site's pages. {% endcomment %}
+      <img src="{{ '/assets/favicon.png' | relative_url }}" alt="" width="18" height="18">
+      <a class="name" href="{{ '/' | relative_url }}">scuttle</a>
+      <nav class="pages" aria-label="Pages">
+        <a {% if include.current == "manual" %}aria-current="page"{% endif %} href="{{ '/start/' | relative_url }}">Manual</a>
+        <a {% if include.current == "changelog" %}aria-current="page"{% endif %} href="{{ '/changelog/' | relative_url }}">Changelog</a>
+        <a href="https://github.com/ahacop/scuttle">GitHub</a>
+      </nav>

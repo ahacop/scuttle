@@ -1,0 +1,43 @@
+---
+layout: home
+title: A scrolling tiling window manager for macOS
+description: A scrolling tiling window manager for macOS, in the style of niri.
+permalink: /
+---
+{% comment %}
+  Each window is a file in _windows/, in the order of the file names. Its front matter says which workspace it is
+  on (workspace), how wide it is (width: third or half), and what its tour box holds: steps to try (tour: the keys,
+  the command they run, and the text) and the prompt to go on to the next window (go_on), which shows once the
+  steps are done. tour_title is a heading for the box in place of its small label. go_on_again is a second such prompt, shown when the window gets the focus again after the first has been used. See _windows/README.md.
+{% endcomment %}
+{% assign numbers = site.windows | map: "workspace" | uniq | sort %}
+{% for number in numbers %}
+<div class="strip">
+{% assign windows = site.windows | where: "workspace", number %}
+{% for window in windows %}
+<section class="column {{ window.width | default: 'third' }}"{% if window.moves %} data-moves{% endif %}>
+  <p class="label">{{ window.label }}</p>
+  {{ window.content }}
+  {% if window.tour or window.go_on %}
+  <div class="tries{% if window.tour_title %} titled{% endif %}">
+    {% if window.tour_title %}
+    <p class="tries-title">{{ window.tour_title }}</p>
+    {% endif %}
+    {% for step in window.tour %}
+    <button type="button" class="try" data-do="{{ step.do }}"{% if step.times %} data-times="{{ step.times }}"{% endif %}{% if step.travels %} data-travels{% endif %}>{% for key in step.keys %}<kbd>{{ key }}</kbd>{% endfor %}<span>{{ step.text }}</span></button>
+    {% endfor %}
+    {% if window.go_on %}
+    <button type="button" class="try next" data-do="focus right"><kbd>L</kbd><span>{{ window.go_on }}</span></button>
+    {% endif %}
+    {% if window.go_on_again %}
+    <button type="button" class="try next later" data-do="focus right"><kbd>L</kbd><span>{{ window.go_on_again }}</span></button>
+    {% endif %}
+    {% if window.note %}
+    <p class="small">{{ window.note }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+</div>
+{% endfor %}

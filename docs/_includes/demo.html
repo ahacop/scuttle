@@ -1,0 +1,11 @@
+{% comment %}
+  A demo or screenshot from assets/demos/. Until the file exists, a box naming it is shown in its place.
+  file: its name in assets/demos/. alt: what it shows.
+{% endcomment %}
+{% assign demo_path = '/assets/demos/' | append: include.file %}
+{% assign demo_file = site.static_files | where: 'path', demo_path | first %}
+{% if demo_file %}
+<img class="demo" src="{{ demo_path | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy">
+{% else %}
+<div class="demo missing" role="img" aria-label="{{ include.alt | escape }}">assets/demos/{{ include.file }}</div>
+{% endif %}

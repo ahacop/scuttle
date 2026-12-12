@@ -55,7 +55,7 @@ and the config is reloaded with `reload-config`, the current order is adopted.
 The table form of `follow-app-activation`. Use it in place of the top-level
 key. Fast switching is only available while scuttle is running and enabled.
 Turning it off doesn't change the macOS setting back; see
-[First run](index.md#first-run).
+[First run](start.md#first-run).
 
 <div class="wide-table" markdown="1">
 

@@ -9,10 +9,15 @@ permalink: pretty
 relative_links:
   enabled: true
   collections: true
+# The home page's windows, one file each. They are put into the page by index.html and have no pages of their own.
+collections:
+  windows:
+    output: false
 plugins:
   - jekyll-relative-links
 exclude:
   - README.md
+  - _windows/README.md
 defaults:
   - scope:
       path: ""
