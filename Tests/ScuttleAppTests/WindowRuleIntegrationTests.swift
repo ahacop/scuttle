@@ -142,7 +142,7 @@ struct WindowRuleIntegrationTests {
         }
         #expect(result.floating)
         #expect(!result.runsRules)
-        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
+        #expect(owner.tracked.values.allSatisfy { $0.stage.opening?.isSettling != true })
     }
 
     @Test func establishedFloatingChoiceIsNotReclassified() throws {
@@ -150,7 +150,7 @@ struct WindowRuleIntegrationTests {
         owner.tracked[window.id] = TrackedWindow(.floating)
         owner.track(window)
         #expect(owner.tracked[window.id]?.stage.isFloating == true)
-        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
+        #expect(owner.tracked.values.allSatisfy { $0.stage.opening?.isSettling != true })
         #expect(owner.windowFacts.facts(for: window) == nil)
     }
 }

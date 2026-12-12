@@ -12,7 +12,7 @@ extension Coordinator {
     func noteFirstShowing(_ window: Window) {
         guard window.identity.firstSeen > max(model.seededAt, enabledSince) else { return }
         guard let target = lastFocused == window.id ? displayBeforeFocus : displays.focusedDisplay(window: lastFocused)?.uuid else { return }
-        tracked[window.id, default: TrackedWindow()].adoptTarget = target
+        tracked[window.id, default: TrackedWindow()].stage.opening?.adoptTarget = target
     }
 
     /// Starts moving a just-classified new window to `target`, the display that had focus when it first showed,

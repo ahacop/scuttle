@@ -7,7 +7,7 @@ struct PlacementTests {
     private typealias Facts = Placement.Facts
 
     @Test func `A window not classified yet, or on its way to the focused display, is left alone`() {
-        #expect(Placement.step(Facts(stage: .unclassified, home: 10)) == .nothing)
+        #expect(Placement.step(Facts(stage: .unclassified(), home: 10)) == .nothing)
         #expect(Placement.step(Facts(stage: .adopting(floating: false), home: 10)) == .nothing)
         #expect(!Placement.notesFullscreen(Facts(stage: .adopting(floating: false), onFullscreenSpace: true)))
     }

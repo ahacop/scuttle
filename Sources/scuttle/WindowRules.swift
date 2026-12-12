@@ -4,15 +4,6 @@ import ScuttleConfig
 
 // Window classification for the coordinator: the AX window kind, its fullscreen button and the config's `[[rules]]`.
 
-/// A real settling interval, independent of how many window events arrive during the opening animation.
-final class ClassificationSettlement {
-    let deadline: TimeInterval
-    /// An explicit layout command while AX is settling takes precedence over the eventual default or rule.
-    var floating: Bool?
-    init(now: TimeInterval) { deadline = now + 1 }
-    func isWaiting(at now: TimeInterval) -> Bool { now < deadline }
-}
-
 extension Coordinator {
     /// How long one classification may hold the main thread reading AX, across all its reads.
     static let classificationTime: TimeInterval = 0.5
@@ -51,32 +42,33 @@ extension Coordinator {
     /// One deadline and one retry chain per window, shared by missing AX and incomplete AX facts.
     func awaitClassification(_ id: WindowID, unsettled: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
         guard unsettled else {
-            tracked[id]?.settlement = nil
+            tracked[id]?.stage.opening?.deadline = nil
             return false
         }
-        let settlement: ClassificationSettlement
-        if let pending = tracked[id]?.settlement {
-            settlement = pending
+        let deadline: TimeInterval
+        if let pending = tracked[id]?.stage.opening?.deadline {
+            deadline = pending
         } else {
-            settlement = ClassificationSettlement(now: now)
-            tracked[id, default: TrackedWindow()].settlement = settlement
-            retryClassification(id, settlement: settlement)
+            guard tracked[id]?.stage.isClassified != true else { return false }
+            deadline = now + 1
+            tracked[id, default: TrackedWindow()].stage.opening?.deadline = deadline
+            retryClassification(id, until: deadline)
         }
-        guard settlement.isWaiting(at: now) else {
-            tracked[id]?.settlement = nil
+        guard now < deadline else {
+            tracked[id]?.stage.opening?.deadline = nil
             return false
         }
         return true
     }
 
-    private func retryClassification(_ id: WindowID, settlement: ClassificationSettlement) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak settlement] in
-            guard let self, let settlement, tracked[id]?.settlement === settlement,
-                  let window = model.windows[id] else { return }
+    /// Looks again every 0.2 s for as long as the wait that ends at `deadline` is the window's.
+    private func retryClassification(_ id: WindowID, until deadline: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, tracked[id]?.stage.opening?.deadline == deadline, let window = model.windows[id] else { return }
             track(window)
             flush()
-            if tracked[id]?.settlement === settlement, settlement.isWaiting(at: ProcessInfo.processInfo.systemUptime) {
-                retryClassification(id, settlement: settlement)
+            if tracked[id]?.stage.opening?.deadline == deadline, ProcessInfo.processInfo.systemUptime < deadline {
+                retryClassification(id, until: deadline)
             }
         }
     }

@@ -19,11 +19,9 @@ enum CommandOutcome<Result> {
 
 extension Coordinator {
     /// Whether scuttle floats or tiles a window, nil for one it does not manage. This is what `layout` chooses
-    /// between: a tiling window can be without a column for a moment, as while it is minimized. Settling windows
-    /// are still floating on screen, unless a command has already requested tiling.
+    /// between: a tiling window can be without a column for a moment, as while it is minimized.
     func layout(of id: WindowID) -> LayoutName? {
-        guard let window = tracked[id] else { return nil }
-        return (window.stage.isFloating ?? window.settlement.map { $0.floating ?? true }).map { $0 ? .floating : .tiling }
+        tracked[id]?.stage.isFloating.map { $0 ? .floating : .tiling }
     }
 
     /// The workspace of the display's current Space, if scuttle has one.
@@ -72,19 +70,14 @@ extension Coordinator {
     /// During initial classification, remember the choice until AX settles. False for an unmanaged window.
     @discardableResult
     func setLayout(_ id: WindowID, _ layout: LayoutName) -> Bool {
-        let floating = layout == .floating
-        if let settlement = tracked[id]?.settlement {
-            settlement.floating = floating
+        guard let stage = tracked[id]?.stage, let chosen = stage.choosing(floating: layout == .floating) else { return false }
+        guard stage.isClassified else {
+            tracked[id]?.stage = chosen
             return true
         }
-        guard let stage = tracked[id]?.stage, stage.isClassified, let window = model.windows[id] else { return false }
+        guard let window = model.windows[id] else { return false }
         if let space = stage.space { edit(space) { $0.remove(id) } }
-        // A window still on its way to the focused display stays on its way, to float or tile once there.
-        if case .adopting = stage {
-            tracked[id]?.stage = .adopting(floating: floating)
-        } else {
-            tracked[id]?.stage = floating ? .floating : .untiled
-        }
+        tracked[id]?.stage = chosen
         track(window)
         flush()
         return true

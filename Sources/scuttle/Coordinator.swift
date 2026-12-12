@@ -346,12 +346,11 @@ final class Coordinator {
             // Turning tiling back on reconciles, which tracks them then.
             guard enabled, window.isNormal, isVisible(window.spaceID) else { return }
             // Once, on the first classification attempt, not again on its retries.
-            if tracked[id]?.settlement == nil { noteFirstShowing(window) }
-            let settlement = tracked[id]?.settlement
+            if tracked[id]?.stage.opening?.isSettling != true { noteFirstShowing(window) }
             guard let classification = classify(window) else { return }
-            let target = tracked[id]?.adoptTarget
-            tracked[id, default: TrackedWindow()].adoptTarget = nil
-            tracked[id]?.stage = settlement?.floating ?? classification.floating ? .floating : .untiled
+            let opening = tracked[id]?.stage.opening
+            let target = opening?.adoptTarget
+            tracked[id, default: TrackedWindow()].stage = opening?.chosen ?? classification.floating ? .floating : .untiled
             if !classification.runsRules, let target, adopt(window, onto: target) { return }
         }
         place(window)

@@ -49,7 +49,7 @@ struct BorderRuleIntegrationTests {
         #expect(owner.layouts.dirty == [78])
         #expect(owner.tracked[auxiliary.id]?.stage.isFloating == floating)
         #expect(owner.tracked[document.id]?.stage.isFloating == !floating)
-        #expect(owner.tracked.values.allSatisfy { $0.settlement == nil })
+        #expect(owner.tracked.values.allSatisfy { $0.stage.opening?.isSettling != true })
         #expect(owner.workspaces.isEmpty)
         var enabledBorders = changed.borders
         enabledBorders.enabled = true
