@@ -354,45 +354,58 @@ final class Coordinator {
             tracked[id]?.stage = settlement?.floating ?? classification.floating ? .floating : .untiled
             if !classification.runsRules, let target, adopt(window, onto: target) { return }
         }
-        guard let stage = tracked[id]?.stage else { return }
-        if case .adopting = stage { return }
-        // Blocked from native full screen, the window keeps its tile until scuttle has brought it back. Not
-        // blocked, it gives its tile up below: a full-screen Space has no workspace.
-        if holdOutOfNativeFullscreen(window) { return }
-        // Back from it: into its workspace if the full-screen Space took it out, then scuttle's fullscreen.
-        // Still on its way (not yet ordered in), it is looked at again on its next event.
-        if tracked[id]?.askedToLeaveFullscreen != nil, !isNativeFullscreenSpace(window.spaceID), window.isNormal {
-            let key = key(of: window)
-            if let key, stage.space != key, stage.isFloating == false {
-                if let old = stage.space { edit(old) { $0.remove(id) } }
-                edit(key) { $0.insert(id) }
-                tracked[id]?.stage = .tiled(key)
+        place(window)
+    }
+
+    /// Keeps a classified window in the workspace of the Space it is on while it is shown: reads what `Placement`
+    /// decides by, and carries its step out.
+    private func place(_ window: Window) {
+        let id = window.id
+        guard let entry = tracked[id] else { return }
+        let facts = placementFacts(of: window, entry)
+        if Placement.notesFullscreen(facts) { tracked[id]?.formerColumn?.wentFullscreen = true }
+        switch Placement.step(facts) {
+        case .nothing:
+            break
+        case .askOutOfFullscreen:
+            askToLeaveNativeFullscreen(id, pid: window.pid)
+        case .backFromFullscreen(let home, let rejoining):
+            if let home { makeWorkspace(for: home) }
+            if rejoining, let home {
+                if let old = entry.stage.space { edit(old) { $0.remove(id) } }
+                edit(home) { $0.insert(id) }
+                tracked[id]?.stage = .tiled(home)
             }
-            finishLeavingNativeFullscreen(id, in: key)
-            return
+            finishLeavingNativeFullscreen(id, in: home)
+        case .giveTileToTab(let old):
+            if takeOverTile(of: id, in: old) { tracked[id]?.stage = .untiled }
+        case .move(let old, let new, let asTab):
+            if let old {
+                if new == nil { noteColumnLeft(window, in: old) }
+                edit(old) { $0.remove(id) }
+            }
+            if let new { makeWorkspace(for: new) }
+            if asTab, let new, holdAsTab(window, in: new) { return }
+            if let new, !returnToFormerColumn(id, in: new) { edit(new) { $0.insert(id) } }
+            tracked[id]?.stage = new.map { .tiled($0) } ?? .untiled
         }
-        guard stage.isFloating == false else { return }
-        if isNativeFullscreenSpace(window.spaceID) { tracked[id]?.formerColumn?.wentFullscreen = true }
-        let old = stage.space
-        if let old, window.isMinimized || !window.isOrderedIn, takeOverTile(of: id, in: old) {
-            tracked[id]?.stage = .untiled
-            return
-        }
-        if case .heldAsTab = stage { return }
-        let new = window.isNormal ? key(of: window) : nil
-        // Waking, macOS can swap the displays out and back with a moment between when there are none. A window whose
-        // Space is on no display for now keeps its column, place and width, or it would come back as a new column.
-        if new == nil, let old, window.isNormal, displays.display(containingSpace: old) == nil,
-           window.spaceID.map({ displays.display(containingSpace: $0) == nil }) ?? true { return }
-        guard old != new else { return }
-        if let old {
-            if new == nil { noteColumnLeft(window, in: old) }
-            edit(old) { $0.remove(id) }
-        }
-        // A window coming from another Space's workspace is moving, not switching tabs: tabs share a Space.
-        if let new, old == nil, holdAsTab(window, in: new) { return }
-        if let new, !returnToFormerColumn(id, in: new) { edit(new) { $0.insert(id) } }
-        tracked[id]?.stage = new.map { .tiled($0) } ?? .untiled
+    }
+
+    /// The last three are looked into only where they can change the step: this runs on every event of a window,
+    /// each frame of a glide included.
+    private func placementFacts(of window: Window, _ entry: TrackedWindow) -> Placement.Facts {
+        let id = window.id, old = entry.stage.space
+        let home = home(of: window)
+        let onDisplay = { [displays] (space: SpaceID?) in displays.display(containingSpace: space) != nil }
+        return Placement.Facts(
+            stage: entry.stage, isNormal: window.isNormal, isMinimized: window.isMinimized, isOrderedIn: window.isOrderedIn,
+            onFullscreenSpace: isNativeFullscreenSpace(window.spaceID), blocksNativeFullscreen: config.blockNativeFullscreen,
+            leavingFullscreen: entry.askedToLeaveFullscreen != nil, home: home,
+            tileIsClaimedByTab: old != nil && (window.isMinimized || !window.isOrderedIn)
+                && tracked.contains { $0.value.stage == .heldAsTab(of: id) },
+            mayBeTab: old == nil && window.isNormal && !entry.wasHeldAsTab
+                && home.map { tab(replacedBy: window, in: $0) != nil } == true,
+            offEveryDisplay: old != nil && home == nil && window.isNormal && !onDisplay(old) && !onDisplay(window.spaceID))
     }
 
     func forget(_ id: WindowID) {
@@ -404,16 +417,18 @@ final class Coordinator {
         edit(space) { $0.remove(id) }
     }
 
-    /// The workspace of a user Space, numbered or not, created on first use. Nil for full-screen Spaces.
-    private func key(of window: Window) -> SpaceID? {
-        guard let key = window.spaceID, let display = displays.display(containingSpace: key),
-              display.isDesktop(key) else { return nil }
-        let layout = layout(for: key)
-        guard layout.tiling else { return nil }
-        if workspaces[key] == nil {
-            workspaces[key] = Workspace(frame: frame(on: display), settings: Workspace.Settings(layout))
-        }
+    /// The Space whose workspace takes the window: a desktop on a display, numbered or not, that the config tiles.
+    /// Nil for full-screen Spaces.
+    private func home(of window: Window) -> SpaceID? {
+        guard let key = window.spaceID, displays.display(containingSpace: key)?.isDesktop(key) == true,
+              layout(for: key).tiling else { return nil }
         return key
+    }
+
+    /// The workspace of a window's home, made on first use.
+    private func makeWorkspace(for key: SpaceID) {
+        guard workspaces[key] == nil, let display = displays.display(containingSpace: key) else { return }
+        workspaces[key] = Workspace(frame: frame(on: display), settings: Workspace.Settings(layout(for: key)))
     }
 
     /// Runs `change` on a workspace and marks it dirty if its layout changed. Returns what `change` returned.

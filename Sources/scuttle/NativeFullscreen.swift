@@ -31,14 +31,6 @@ extension Coordinator {
         return Double(config.animations.durationMs) / 1000
     }
 
-    /// Called by `track` for a managed window. True while the window is on a full-screen Space and scuttle is
-    /// bringing it back, so its tile is kept rather than given up.
-    func holdOutOfNativeFullscreen(_ window: Window) -> Bool {
-        guard config.blockNativeFullscreen, isNativeFullscreenSpace(window.spaceID) else { return false }
-        askToLeaveNativeFullscreen(window.id, pid: window.pid)
-        return true
-    }
-
     /// Asks every window on a full-screen Space shown now to leave it: one that was in full screen before scuttle
     /// started, or that scuttle never took on, has no event of its own to catch it by. Run when the Spaces change.
     func sweepNativeFullscreen() {
@@ -55,7 +47,7 @@ extension Coordinator {
 
     /// Turns the window's full screen off through Accessibility, at most every couple of seconds: leaving full
     /// screen takes macOS most of a second.
-    private func askToLeaveNativeFullscreen(_ wid: WindowID, pid: pid_t) {
+    func askToLeaveNativeFullscreen(_ wid: WindowID, pid: pid_t) {
         if let asked = tracked[wid]?.askedToLeaveFullscreen, Date().timeIntervalSince(asked) < 2 { return }
         tracked[wid, default: TrackedWindow()].askedToLeaveFullscreen = Date()
         let app = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"

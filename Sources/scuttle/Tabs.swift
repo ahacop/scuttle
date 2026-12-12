@@ -18,7 +18,7 @@ extension Coordinator {
     /// then orders the previous tab out. But some apps (Ghostty, for one) open every new window at the previous
     /// window's frame, so the newcomer is held out of the workspace until the tile's window is ordered out or
     /// `settleTab` gives up on it.
-    private func tab(replacedBy window: Window, in key: SpaceID) -> WindowID? {
+    func tab(replacedBy window: Window, in key: SpaceID) -> WindowID? {
         workspaces[key]?.windows.first { id in
             guard id != window.id, let other = model.windows[id] else { return false }
             return other.pid == window.pid && other.frame.isClose(to: window.frame, within: 1)
