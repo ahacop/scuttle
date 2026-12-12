@@ -83,17 +83,59 @@ struct Display: Equatable {
     func isDesktop(_ space: SpaceID?) -> Bool { kind(of: space) == .desktop }
 }
 
+/// What a change to the displays was: how they were before and how they are now, and the questions observers ask
+/// of the two, so none keeps a copy of the displays to compare with.
+struct DisplayChange: Equatable {
+    var before: [Display] = []
+    var now: [Display] = []
+
+    /// Displays that were not there before.
+    var connected: Set<DisplayID> { Set(now.map(\.uuid)).subtracting(before.map(\.uuid)) }
+    /// Displays that are no longer there.
+    var disconnected: Set<DisplayID> { Set(before.map(\.uuid)).subtracting(now.map(\.uuid)) }
+    /// Whether a display came or went.
+    var displaysChanged: Bool { !connected.isEmpty || !disconnected.isEmpty }
+    /// Whether another display is the main one now.
+    var mainChanged: Bool { before.first(where: \.isMain)?.uuid != now.first(where: \.isMain)?.uuid }
+    /// Whether the same displays are where they were, showing the Spaces they showed. Their visible areas and the
+    /// Spaces not on screen may still differ: minimizing can change the Dock's area and nothing else.
+    var keepsWhatIsShown: Bool {
+        before.map(\.uuid) == now.map(\.uuid) && before.map(\.frame) == now.map(\.frame)
+            && before.map(\.currentSpaceID) == now.map(\.currentSpaceID)
+    }
+    /// Whether the displays differ only in the Space each shows: the same displays, frames and Spaces.
+    var onlySwitchedSpaces: Bool {
+        before.count == now.count && zip(before, now).allSatisfy { a, b in
+            a.uuid == b.uuid && a.id == b.id && a.frame == b.frame && a.isMain == b.isMain && a.spaces == b.spaces
+        }
+    }
+    /// The Spaces on screen now that were not before.
+    var shown: [SpaceID] {
+        let wasShown = Set(before.map(\.currentSpaceID))
+        return now.map(\.currentSpaceID).filter { !wasShown.contains($0) }
+    }
+}
+
 // Displays, their Spaces, the current and previous Space per display, and which display has focus.
 // Refreshed from WindowServer Space events, screen reconfiguration, a poll and `reconcile()`. Main thread only.
 final class DisplayModel {
     private(set) var displays: [Display] = []
+    /// What changed for the observer being called: the displays as it last saw them, and as they are now. An
+    /// observer whose own work re-reads the displays has the rest called from within, so each has its own.
+    private(set) var change = DisplayChange()
     private let readSnapshot: (() -> [Display])?
     /// The Space each display was on before its current one, by display UUID, for back-and-forth.
     private var previousSpaceIDs: [DisplayID: SpaceID] = [:]
     /// The Space each display last settled on: a swipe passes through the Spaces between, which don't count.
     private var settledSpaceIDs: [DisplayID: SpaceID] = [:]
-    private var observers: [(DisplayModel) -> Void] = []
-    private var settledObservers: [(DisplayModel) -> Void] = []
+    private struct Observer {
+        /// The displays when the observer was last called.
+        var seen: [Display]
+        let handler: (DisplayModel) -> Void
+    }
+
+    private var observers: [Observer] = []
+    private var settledObservers: [Observer] = []
     /// The UUID of a display `focus-monitor` focused without a window to focus there. It stands in for the
     /// focused window's display until focus next changes.
     var focusOverride: DisplayID?
@@ -137,24 +179,32 @@ final class DisplayModel {
         guard fresh != displays else { return }
         FocusRead.invalidate()
         // Displays coming and going (as around sleep) leave the focus where the windows are.
-        if Set(fresh.map(\.uuid)) != Set(displays.map(\.uuid)) { focusOverride = nil }
+        if DisplayChange(before: displays, now: fresh).displaysChanged { focusOverride = nil }
         // A disconnected display takes its history with it.
         previousSpaceIDs = previousSpaceIDs.filter { uuid, _ in fresh.contains { $0.uuid == uuid } }
         settledSpaceIDs = settledSpaceIDs.filter { uuid, _ in fresh.contains { $0.uuid == uuid } }
         displays = fresh
-        observers.forEach { $0(self) }
-        settledObservers.forEach { $0(self) }
+        publish(to: \.observers)
+        publish(to: \.settledObservers)
+    }
+
+    private func publish(to list: ReferenceWritableKeyPath<DisplayModel, [Observer]>) {
+        for i in self[keyPath: list].indices {
+            change = DisplayChange(before: self[keyPath: list][i].seen, now: displays)
+            self[keyPath: list][i].seen = displays
+            self[keyPath: list][i].handler(self)
+        }
     }
 
     /// Calls `handler` after every change, in the order observers were added.
     func observe(_ handler: @escaping (DisplayModel) -> Void) {
-        observers.append(handler)
+        observers.append(Observer(seen: displays, handler: handler))
     }
 
     /// External effects consume the snapshot after derived state (including numbering) has updated,
     /// regardless of startup registration order.
     func observeAfterUpdates(_ handler: @escaping (DisplayModel) -> Void) {
-        settledObservers.append(handler)
+        settledObservers.append(Observer(seen: displays, handler: handler))
     }
 
     /// The display chosen by `focus-monitor`, else that of the front app's focused window, else the one under the

@@ -76,21 +76,17 @@ final class Coordinator {
     func start(beforeTiling: () -> Void) {
         model.observe { [weak self] event in self?.handle(event) }
         animator.onArrive = { [weak self] ids in self?.borders?.arrived(ids) }
-        var known = displays.displays
         displays.observe { [weak self] displays in
             guard let self else { return }
+            let change = displays.change
             // Minimizing can change the Dock's visible area without changing the display or Space.
-            if known.map(\.uuid) != displays.displays.map(\.uuid)
-                || known.map(\.frame) != displays.displays.map(\.frame)
-                || known.map(\.currentSpaceID) != displays.displays.map(\.currentSpaceID) { cancelRefocus() }
+            if !change.keepsWhatIsShown { cancelRefocus() }
             borders?.spacesChanged(displays.displays)
-            let before = known
-            known = displays.displays
             // After displays come or go, apps have moved the windows of Spaces that were not on screen to frames of
             // their own, and a glide from there would only show the mess.
-            if Set(known.map(\.uuid)) != Set(before.map(\.uuid)) { layouts.snapNext(workspaces.keys) }
+            if change.displaysChanged { layouts.snapNext(workspaces.keys) }
             // Switching Space is not worth re-reading every window and re-applying every workspace.
-            if Self.onlySwitchedSpaces(from: before, to: known) { spacesShown(before: before) } else { reconcile() }
+            if change.onlySwitchedSpaces { spacesShown(change.shown) } else { reconcile() }
             sweepNativeFullscreen()
         }
         // A hidden app's windows can read as shown when their hide event arrives; re-read them once it is hidden.
@@ -227,22 +223,12 @@ final class Coordinator {
         flush()
     }
 
-    /// Whether the displays differ only in the Space each shows: the same displays, frames and Spaces.
-    private static func onlySwitchedSpaces(from before: [Display], to now: [Display]) -> Bool {
-        before.count == now.count && zip(before, now).allSatisfy { a, b in
-            a.uuid == b.uuid && a.id == b.id && a.frame == b.frame && a.isMain == b.isMain
-                && a.spaces == b.spaces
-        }
-    }
-
     /// Brings the workspaces of the Spaces just switched to up to date, and nothing else. What can change unseen while a
     /// Space is hidden is re-read: its windows the model missed or never classified (AX only reaches windows on a
     /// Space on screen), windows the model places on another Space, and windows its workspace holds that have left or
     /// closed. A workspace is written only when it changed while hidden, or when a window is not resting on its tile (an
     /// app moved it), and then at once: a glide on arrival would only show the mess.
-    private func spacesShown(before: [Display]) {
-        let wasShown = Set(before.map(\.currentSpaceID))
-        let shown = displays.displays.map(\.currentSpaceID).filter { !wasShown.contains($0) }
+    private func spacesShown(_ shown: [SpaceID]) {
         // Each re-read publishes, and its event would flush: the workspaces wait until all are caught up, so each is
         // written once, and without gliding.
         layouts.hold()

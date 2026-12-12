@@ -18,8 +18,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     private let pending = Delayed()
     /// Spaces this removed, whose `spaceDestroyed` events are not news.
     private var removed: Set<SpaceID> = []
-    /// The displays as the last display change left them.
-    private var knownDisplays: Set<DisplayID> = []
     var count: Int { AppState.shared.config.workspaces }
 
     func space(of n: WorkspaceNumber) -> SpaceID? { binding[n] }
@@ -31,8 +29,6 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Starts following display and Space changes. Call once, after the first `arrange()`.
     func start() {
         let model = AppState.shared.displays
-        knownDisplays = Set(model.displays.map(\.uuid))
-        var main = model.displays.first(where: \.isMain)?.uuid
         var previous = planDisplays(model)
         // A display coming or going, or another becoming main, moves workspaces. The same displays may have had
         // their Spaces reordered.
@@ -40,20 +36,18 @@ final class WorkspaceNumbers: WorkspaceNumbering {
             guard let self else { return }
             let fresh = planDisplays(model)
             defer { previous = fresh }
-            let now = Set(model.displays.map(\.uuid))
-            let nowMain = model.displays.first(where: \.isMain)?.uuid
-            guard now != knownDisplays || nowMain != main else {
+            let change = model.change
+            guard change.displaysChanged || change.mainChanged else {
                 if !arranging, !topologyPending { acceptSpaceReorders(from: previous, to: fresh) }
                 return followSpaceOrder(model)
             }
-            let (connected, disconnected) = (now.subtracting(knownDisplays), knownDisplays.subtracting(now))
+            let (connected, disconnected) = (change.connected, change.disconnected)
             noteTopologyChange(from: previous)
             logSnapshot("before topology change", previous)
             logSnapshot("after topology change", fresh)
-            (knownDisplays, main) = (now, nowMain)
             if !connected.isEmpty { log("displays: connected \(connected.sorted())") }
             if !disconnected.isEmpty { log("displays: disconnected \(disconnected.sorted())") }
-            if !connected.isEmpty || !disconnected.isEmpty { displaced.displaysChanged() }
+            if change.displaysChanged { displaced.displaysChanged() }
             arrangeSoon()
         }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.noteHomes() }
@@ -204,7 +198,8 @@ final class WorkspaceNumbers: WorkspaceNumbering {
     /// Notes which workspace each window is on, once a second. A note is kept only when the displays are the
     /// same a second later, so windows macOS is pouring off a display that is going away are never noted there.
     private func noteHomes() {
-        guard !displaced.pending, !arranging, onlineDisplays == knownDisplays, let model = AppState.shared.coordinator?.model else {
+        guard !displaced.pending, !arranging, onlineDisplays == Set(AppState.shared.displays.displays.map(\.uuid)),
+              let model = AppState.shared.coordinator?.model else {
             pendingHomes = nil
             return
         }
