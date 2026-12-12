@@ -169,7 +169,7 @@ final class Coordinator {
         }
         if [.frontApp, .windowReorder, .windowCreate].contains(event.kind) { syncFocus() }
         if [.frontApp, .windowReorder].contains(event.kind) {
-            focusState.frontWindow.note { [weak self] in
+            focusState.frontWindow.schedule(after: 0.02) { [weak self] in
                 guard let self else { return }
                 syncFocus()
                 flush()
