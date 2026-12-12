@@ -275,12 +275,12 @@ enum Dispatcher {
     /// A floating window moved to another display keeps its offset from the display's corner; the workspace places a
     /// tiled one.
     private static func keepOffset(of wid: WindowID, from: Display, to: Display) {
-        guard from.uuid != to.uuid, coordinator?.layout(of: wid) != .tiling,
-              let pid = windowPID(wid), let element = axWindow(pid: pid, wid: wid, timeout: FrameApplier.timeout) else { return }
+        // Without a coordinator there is no Accessibility to move it with.
+        guard from.uuid != to.uuid, let coordinator, coordinator.layout(of: wid) != .tiling,
+              let pid = windowPID(wid) else { return }
         let frame = windowInfo(wid).frame
-        var origin = CGPoint(x: to.frame.minX + max(0, frame.minX - from.frame.minX),
-                             y: to.frame.minY + max(0, frame.minY - from.frame.minY))
-        AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+        coordinator.applier.move(pid: pid, id: wid, to: CGPoint(x: to.frame.minX + max(0, frame.minX - from.frame.minX),
+                                                                y: to.frame.minY + max(0, frame.minY - from.frame.minY)))
     }
 
     /// Moves a window to a Space and waits for it to arrive: the bridged move is asynchronous, and callers

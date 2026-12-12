@@ -5,6 +5,26 @@ import ScuttlePrivate
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ wid: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+/// An app's Accessibility element, each call to it bounded by `timeout` seconds. There is no default, as for
+/// `axWindow`.
+func axApp(_ pid: pid_t, timeout: Float) -> AXUIElement {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, timeout)
+    return app
+}
+
+/// Makes a window its app's main and key window and raises it: what focusing a window asks of its app. Raise alone
+/// makes the window main; the app's key window can stay one on another Space, and the next command would then act
+/// on that one. `.invalidUIElement` when the app no longer knows the element, and nothing was asked of it.
+@discardableResult
+func axTakeFocus(_ element: AXUIElement) -> AXError {
+    let error = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+    if error == .invalidUIElement { return error }
+    AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    return .success
+}
+
 func windowPID(_ wid: WindowID) -> pid_t? {
     windowListing(.optionIncludingWindow, relativeTo: wid).first?[kCGWindowOwnerPID as String] as? pid_t
 }
@@ -14,8 +34,7 @@ func windowPID(_ wid: WindowID) -> pid_t? {
 // Electron apps like Obsidian can answer AXWindows with an empty list while still naming the window
 // as their main or focused one, so those are asked too.
 func axWindow(pid: pid_t, wid: WindowID, timeout: Float) -> AXUIElement? {
-    let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, timeout)
+    let app = axApp(pid, timeout: timeout)
     guard let window = findAXWindow(wid, of: app, copy: { element, attribute in
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
@@ -54,9 +73,7 @@ private func axWindowID(_ element: AXUIElement) -> WindowID? {
 
 /// The app's main window, wherever it is: the one activating the app brings forward. Nil if it has none.
 func mainWindowID(of pid: pid_t) -> WindowID? {
-    let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, 0.25)
-    return axElement(app, kAXMainWindowAttribute).flatMap(axWindowID)
+    axElement(axApp(pid, timeout: 0.25), kAXMainWindowAttribute).flatMap(axWindowID)
 }
 
 /// The frontmost app's focused window, nil if none or unknown. Asked on the main thread every half second, so
@@ -81,8 +98,7 @@ enum KeyWindow: Equatable {
 /// Unlike the query convenience above, a focus repair must distinguish no key window from a failed AX read.
 func keyWindow() -> KeyWindow {
     guard let app = NSWorkspace.shared.frontmostApplication else { return .unknown }
-    let element = AXUIElementCreateApplication(app.processIdentifier)
-    AXUIElementSetMessagingTimeout(element, 0.25)
+    let element = axApp(app.processIdentifier, timeout: 0.25)
     var value: CFTypeRef?
     let error = AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &value)
     if error == .noValue { return .none }
@@ -109,11 +125,7 @@ func focusWindow(pid: pid_t, id: WindowID, raise: ((pid_t, WindowID) -> Bool)? =
     if raise?(pid, id) == true {
         // Raised through the caller's element.
     } else if let element = axWindow(pid: pid, wid: id, timeout: FrameApplier.timeout) {
-        // Raise alone makes the window main; the app's key window can stay one on another Space, and the
-        // next command would then act on that one. Make this window main and key explicitly.
-        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        axTakeFocus(element)
     }
     NSRunningApplication(processIdentifier: pid)?.activate()
 }

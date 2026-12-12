@@ -63,8 +63,7 @@ final class FrameApplier {
         }
         guard due else { return }
         guard !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled else { return }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, Self.timeout)
+        let app = axApp(pid, timeout: Self.timeout)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, "AXEnhancedUserInterface" as CFString, &value) == .success,
               (value as? NSNumber)?.boolValue == true else { return }
@@ -230,13 +229,27 @@ final class FrameApplier {
     /// the main thread with every focus command. False when the window has no element.
     func raiseForFocus(pid: pid_t, id: WindowID) -> Bool {
         withElement(pid: pid, id: id) { element -> (Bool, AXError) in
-            // Raise alone makes the window main; the app's key window can stay one on another Space. See `focusWindow`.
-            let error = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-            if error == .invalidUIElement { return (false, error) }
-            AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-            return (true, .success)
+            let error = axTakeFocus(element)
+            return (error == .success, error)
         } ?? false
+    }
+
+    /// Moves a window that no layout places, such as a floating one a command sends to another display, through the
+    /// cached element. Not held back by an overview or by tiling being off: a command asked for it.
+    func move(pid: pid_t, id: WindowID, to origin: CGPoint) {
+        withElement(pid: pid, id: id) { element -> AXError in
+            var origin = origin
+            return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+        }
+    }
+
+    /// Asks a window to leave macOS's native full screen. Nil when the window has no element; otherwise whether its
+    /// app took the request. Any thread.
+    func leaveNativeFullscreen(pid: pid_t, id: WindowID) -> Bool? {
+        withElement(pid: pid, id: id) { element -> (Bool, AXError) in
+            let error = AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, kCFBooleanFalse)
+            return (error == .success, error)
+        }
     }
 
     /// Runs `body` on the window's element, cached by window. An app can replace a window's element while the

@@ -59,13 +59,10 @@ extension Coordinator {
         if let asked = tracked[wid]?.askedToLeaveFullscreen, Date().timeIntervalSince(asked) < 2 { return }
         tracked[wid, default: TrackedWindow()].askedToLeaveFullscreen = Date()
         let app = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let element = axWindow(pid: pid, wid: wid, timeout: 0.5)
-            let left = element.map {
-                AXUIElementSetAttributeValue($0, "AXFullScreen" as CFString, kCFBooleanFalse) == .success
-            } ?? false
-            log("fullscreen: \(app) window \(wid) " + (left ? "asked to leave native full screen"
-                : element == nil ? "not reachable through Accessibility, left in full screen" : "refused to leave native full screen"))
+        DispatchQueue.global(qos: .userInitiated).async { [applier] in
+            let left = applier.leaveNativeFullscreen(pid: pid, id: wid)
+            log("fullscreen: \(app) window \(wid) " + (left == true ? "asked to leave native full screen"
+                : left == nil ? "not reachable through Accessibility, left in full screen" : "refused to leave native full screen"))
         }
     }
 
