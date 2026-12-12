@@ -172,9 +172,13 @@ final class Overview {
         if let image = thumbnails[id] {
             layer.contents = image
             layer.contentsGravity = .resize
-        } else {
-            layer.contents = icon(of: id)
+        } else if !CGPreflightScreenCaptureAccess(), let icon = icon(of: id) {
+            // Only where no image is coming. With Screen Recording the tile stays plain until its image is in: the
+            // icon showed for a moment the first time the overview opened, and faded into the image.
+            layer.contents = icon
             layer.contentsGravity = .center
+            // Drawn 64 points across, whatever size the app's icon comes in.
+            layer.contentsScale = CGFloat(icon.width) / 64
         }
         return layer
     }
@@ -325,7 +329,10 @@ final class Overview {
                 if let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: SCContentFilter(display: source, including: desktopWindows), configuration: configuration) {
                     desktop = image
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
                     rowLayers.forEach { $0.desktop.contents = image }
+                    CATransaction.commit()
                 }
             }
             await withTaskGroup(of: (WindowID, CGImage?).self) { group in
@@ -343,13 +350,18 @@ final class Overview {
                 for await (id, image) in group {
                     guard let image else { continue }
                     thumbnails[id] = image
+                    // Swapped in at once: Core Animation would fade each new image in over the one before.
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
                     for layers in rowLayers {
                         guard let pair = layers.windows[id] else { continue }
                         for layer in [pair.main, pair.ghost] {
                             layer.contentsGravity = .resize
+                            layer.contentsScale = 1
                             layer.contents = image
                         }
                     }
+                    CATransaction.commit()
                 }
             }
         }
