@@ -390,7 +390,33 @@ def page(out):
     return "\n".join(parts)
 
 
+def from_store(base_file, head_file, out):
+    """A report per animation for check.sh, from what store.py keeps of two builds: the runs still on this Mac
+    (a release's are made once, and may be gone or another Mac's) are linked side by side as ab.sh leaves them."""
+    import store
+    sides = (("base", store.load(base_file)), ("head", store.load(head_file)))
+    made = {}
+    for side, data in sides:
+        for label, kept in data["entries"].items():
+            animation, condition = label.split()
+            for n, run in enumerate(store.runs(kept), 1):
+                if store.run_dir(run):
+                    folder = out / "runs" / animation
+                    folder.mkdir(parents=True, exist_ok=True)
+                    link = folder / f"{side}-{condition.replace(':', '-')}-{n}"
+                    link.unlink(missing_ok=True)
+                    link.symlink_to(store.run_dir(run))
+                    made[animation] = folder
+    for animation, folder in made.items():
+        target = out / f"report-{animation}.html"
+        target.write_text(page(folder))
+        print(target)
+
+
 def main():
+    if "--store" in sys.argv:
+        i = sys.argv.index("--store")
+        return from_store(sys.argv[i + 1], sys.argv[i + 2], Path(sys.argv[i + 3]).resolve())
     out = Path(sys.argv[1]).resolve()
     target = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else out / "report.html"
     target.write_text(page(out))

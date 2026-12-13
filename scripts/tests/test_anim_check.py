@@ -1,5 +1,8 @@
 """The animation measures of scripts/anim on made-up traces, and check.py's pass/fail rule."""
+import contextlib
 import csv
+import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,6 +19,9 @@ import valid  # noqa: E402
 from analyze import analyze, summary  # noqa: E402
 from check import ABSOLUTE, LIMITS, check, check_commands, median  # noqa: E402
 import slide  # noqa: E402
+import check as gate  # noqa: E402
+import record  # noqa: E402
+import store  # noqa: E402
 import switch  # noqa: E402
 
 FRAME = 1 / 60
@@ -552,6 +558,142 @@ class ValidTests(unittest.TestCase):
         self.assertIsNone(measures.load(d))
         with self.assertRaises(SystemExit):
             valid.refuse(d)
+
+
+class StoreTests(unittest.TestCase):
+    """store.py, record.py and check.py --store: a release's numbers kept by setup and compared with later."""
+
+    SETUP = dict(model="Mac1,1", macos="27.2", display="3840x1600", hz=60, scale=1.0, measures=1)
+
+    def run_of(self, session="monday", **summary):
+        return dict(time=None, session=session, dir="", app={}, load=1, power="AC Power",
+                    summary={**CheckTests.base, **summary}, flags=dict(pixels=True, pborders=True), failures=[],
+                    commands=[[0, "move right", dict(pjit=summary.get("pjit", 6), plat=30)]])
+
+    def file(self, version, entries):
+        folder = Path(tempfile.mkdtemp())
+        path = folder / f"{version}.json"
+        store.save(path, dict(version=version, setup=self.SETUP, entries=entries))
+        return path
+
+    def entry(self, *runs, animation="glide", analyzer="analyze.py"):
+        return dict(status="recorded", scenario=store.scenario_hash(animation), analyzer=analyzer, runs=list(runs))
+
+    def compared(self, base, head):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            failed = gate.from_store(self.file("v1", base), self.file("head", head))
+        return failed, said.getvalue()
+
+    def test_the_setup_is_in_the_path(self):
+        other = dict(self.SETUP, macos="27.3")
+        self.assertNotEqual(store.key(self.SETUP), store.key(other))
+        self.assertNotEqual(store.key(self.SETUP), store.key(dict(self.SETUP, display="2560x1440")))
+        self.assertNotEqual(store.key(self.SETUP), store.key(dict(self.SETUP, measures=2)))
+        self.assertEqual(store.path("v0.24", self.SETUP).name, "v0.24.json")
+        self.assertEqual(store.path("v0.24", self.SETUP).parent.name, store.key(self.SETUP))
+
+    def test_a_file_names_its_setup_beside_it(self):
+        path = self.file("v1", {})
+        self.assertEqual(store.load(path.parent / "setup.json"), self.SETUP)
+
+    def test_an_entry_made_with_another_scenario_is_as_good_as_none(self):
+        data = dict(entries={"glide ideal:glide": dict(self.entry(self.run_of()), scenario="an older one")})
+        self.assertIsNone(store.entry(data, "glide", "ideal:glide"))
+        data["entries"]["glide ideal:glide"]["scenario"] = store.scenario_hash("glide")
+        self.assertIsNotNone(store.entry(data, "glide", "ideal:glide"))
+
+    def test_runs_by_session(self):
+        kept = self.entry(self.run_of("monday"), self.run_of("monday"), self.run_of("friday"))
+        self.assertEqual(len(store.runs(kept)), 3)
+        self.assertEqual(len(store.runs(kept, "last")), 1)
+        self.assertEqual(len(store.runs(kept, "monday")), 2)
+
+    def test_a_scenarios_commands_leave_out_the_harness_own(self):
+        d = Path(tempfile.mkdtemp()) / "scenario.txt"
+        d.write_text("# a comment\nsleep 0.5\nfocus right\nopen D\noverview\nfocus left\ndrag A right 100\n")
+        self.assertEqual(store.commands_of(d), ["focus", "overview"])
+
+    def fake_app(self, commands, doctor="  ok: parses"):
+        app = Path(tempfile.mkdtemp()) / "scuttle.app"
+        binary = app / "Contents/MacOS/scuttle"
+        binary.parent.mkdir(parents=True)
+        listed = "".join(f"  {c}\n      what it does\n" for c in commands)
+        binary.write_text(f"#!/bin/sh\nif [ \"$1\" = help ]; then printf '%s' '{listed}'; else echo '{doctor}'; fi\n")
+        binary.chmod(0o755)
+        return app
+
+    KNOWN = ["focus", "move", "switch-preset-column-width", "maximize-column", "workspace", "move-window-to-workspace"]
+
+    def test_a_build_without_a_scenarios_command_is_told_before_recording(self):
+        self.assertIsNone(store.applies(self.fake_app(self.KNOWN), "swap", "ideal:glide"))
+        reason = store.applies(self.fake_app(["focus"]), "swap", "ideal:glide")
+        self.assertIn("`move`", reason)
+
+    def test_a_build_that_does_not_read_the_config_is_told_before_recording(self):
+        app = self.fake_app(self.KNOWN, doctor="  error: line 9, animations.workspace-switch: unknown key")
+        self.assertIn("animations.workspace-switch: unknown key", store.applies(app, "slide", "ideal:glide"))
+
+    def test_a_command_answered_with_an_error_is_found_in_the_run(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "events.csv").write_text("time,command,reply\n1.0,focus right,ok\n2.0,workspace prev,error: workspace takes a number\n")
+        self.assertIn("`workspace prev`", store.refused(d))
+        (d / "events.csv").write_text("time,command,reply\n1.0,focus right,ok\n")
+        self.assertIsNone(store.refused(d))
+
+    def test_what_does_not_apply_is_kept_as_such(self):
+        data = dict(entries={})
+        store.not_applicable(data, "slide", "ideal:glide", "it has no `workspace` command")
+        kept = store.entry(data, "slide", "ideal:glide")
+        self.assertEqual((kept["status"], kept["reason"]), ("not applicable", "it has no `workspace` command"))
+
+    def test_the_same_numbers_kept_pass(self):
+        runs = [self.run_of() for _ in range(3)]
+        failed, _ = self.compared({"glide ideal:glide": self.entry(*runs)}, {"glide ideal:glide": self.entry(*runs)})
+        self.assertEqual(failed, [])
+
+    def test_clearly_worse_than_what_is_kept_fails(self):
+        base = {"glide ideal:glide": self.entry(*[self.run_of() for _ in range(3)])}
+        head = {"glide ideal:glide": self.entry(*[self.run_of(ms=410, hz=39) for _ in range(3)])}
+        failed, _ = self.compared(base, head)
+        self.assertEqual(failed, ["glide ideal:glide: hz", "glide ideal:glide: ms"])
+
+    def test_only_the_asked_session_of_the_release_is_compared_with(self):
+        base = {"glide ideal:glide": self.entry(self.run_of("monday"), self.run_of("monday"), self.run_of("friday", ms=400))}
+        head = {"glide ideal:glide": self.entry(self.run_of(ms=410))}
+        with contextlib.redirect_stdout(io.StringIO()):
+            every = gate.from_store(self.file("v1", base), self.file("head", head))
+            last = gate.from_store(self.file("v1", base), self.file("head", head), "last")
+        self.assertEqual((every, last), (["glide ideal:glide: ms"], []))
+
+    def test_an_entry_the_release_has_none_of_is_held_to_the_fixed_limits_only(self):
+        head = {"glide ideal:glide": self.entry(self.run_of(ms=900))}
+        failed, said = self.compared({}, head)
+        self.assertEqual(failed, [])
+        self.assertIn("nothing kept", said)
+        failed, _ = self.compared({}, {"glide ideal:glide": self.entry(self.run_of(pstray=3))})
+        self.assertEqual(failed, ["glide ideal:glide: pstray"])
+
+    def test_a_slide_is_held_to_what_its_analyzer_fails(self):
+        run = dict(self.run_of(), summary=dict(wait=17, ms=330, seam=9.0), failures=["workspace 4 (switch 2) has a seam"])
+        head = {"slide ideal:glide": self.entry(run, animation="slide", analyzer="slide.py")}
+        failed, _ = self.compared({}, head)
+        self.assertEqual(failed, ["slide ideal:glide: workspace 4 (switch 2) has a seam"])
+
+    def test_what_the_release_did_and_this_build_cannot_fails(self):
+        base = {"glide ideal:glide": self.entry(self.run_of())}
+        head = {"glide ideal:glide": dict(status="not applicable", reason="it has no `move` command", scenario=store.scenario_hash("glide"), analyzer="analyze.py")}
+        failed, _ = self.compared(base, head)
+        self.assertEqual(len(failed), 1)
+
+    def test_a_day_that_reads_differently_is_told_from_the_kept_runs(self):
+        kept = [self.run_of(ms=220), self.run_of(ms=230), self.run_of(ms=225)]
+        self.assertEqual(record.drifted(kept, {**CheckTests.base, "ms": 235}), [])
+        self.assertEqual(len(record.drifted(kept, {**CheckTests.base, "ms": 400})), 1)
+
+    def test_the_plan_is_what_the_check_compares(self):
+        self.assertEqual(len(record.PLAN), len(set(record.PLAN)))
+        self.assertEqual(record.entries(["slide", "glide:slow:glide"]), [("slide", "ideal:glide"), ("glide", "slow:glide")])
+        self.assertEqual(record.entries([]), record.PLAN)
 
 
 if __name__ == "__main__":

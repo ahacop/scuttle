@@ -44,7 +44,10 @@ Check claims about features against this list and the docs, not against other ti
   (`presets`, `retarget`, `resize`, `scroll`, `swap`, `open`, `float`, `scuttle-fullscreen`, `drag`, `fullscreen`,
   `slide`, `slide-windows`; `scripts/anim/animations.py` lists them), and compare two builds on it with
   `ANIMATION=<name> scripts/anim/ab.sh`, which leaves a `report.html` of numbers, paths and frames. `just anim-check`
-  compares `glide` and `more` with the last release and holds the slides to what must not happen.
+  records this build and compares it with the last release's numbers, kept in `benchmarks/<setup>/<version>.json`
+  (a setup is the Mac, its macOS, the display and the harness's `measures.VERSION`); `just anim-record <version>`
+  records any release there, noting what doesn't apply to it. After changing what a measure means, raise
+  `measures.VERSION` in the same change.
 - Before a session that records with nobody at the Mac, have the user run `just anim-ready` (or run it while they
   watch) until it prints `READY`: it makes macOS ask for Screen Recording then, not mid-session. A run that exits 76
   or has an `invalid.txt` did not run; report that, never its numbers.

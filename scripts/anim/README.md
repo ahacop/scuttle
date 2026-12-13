@@ -83,6 +83,8 @@ which must be empty, and returns to the workspace it started on. Don't touch the
   frames on which the menu bar stood sideways of its place: the Dock's own Space switch showing through, which is
   the flash seen partway through a slide up to 0.22, and any fails. A switch
   that scuttle answered with an error fails.
+- `store.py`, `record.sh` (`record.py`): the benchmarks kept of each release, by setup, and the command that
+  records any version into them. See "The benchmarks kept of each release" below.
 - `history.sh`, `history.py`: every animation recorded with each of several releases in turn, and each measure
   release by release, with how much its runs vary; `--html` writes it as a page of charts. See below.
 - `table.py`: `ab.sh`'s runs side by side, a row per build under each condition, and with `--commands` per
@@ -278,23 +280,51 @@ Two layers keep animations from getting worse:
   on every tick, in one batch; the ease ends on time, also after a second command mid-flight; edges never turn
   back; neighbouring columns keep their gap; a step of 40 windows stays far under a display frame. They don't see
   apps or the window server. `scripts/tests/test_anim_check.py` checks this harness's own measures on made-up traces.
-- `just anim-check [runs]` (`check.sh`), on your Mac. It bundles this build and downloads the latest release into
-  `build/anim-baseline/`, and records both, alternating and with the one that goes first changing every round,
-  `runs` times (default 3): `glide` under each of six conditions, then `more` under `MORE_CONDITIONS` (default
-  `ideal:glide ideal:instant`; `""` skips it), which is everything else that moves windows on one display and was
-  not compared with the release while only `glide` was. `check.py` compares the medians: a measure fails when this
-  build is worse by more than both a share of the release's value and a fixed amount (the limits are at the top of
-  `check.py`), latency and duration (`plat`, `pdur`) and slips and freezes among them. A release from before
-  `SCUTTLE_CONFIG` draws its borders in your colours, which the recording can't be read by, so the borders' `p`
-  measures are only shown against it. Each command is compared too, since a run's totals hide a change that helps
-  one and hurts another: with three runs a command worse in every run is shown, and with five or more
-  (`just anim-check 5`) it fails. Three runs of one build against three more of it come out that way once in
-  twenty, which over the five hundred commands and measures of a check would fail every one. Then it records this
-  build alone sliding between workspaces (`slide`, `slide-windows`, `slide-more`) and fails on what `slide.py`
-  fails: those are not compared with the release, which may do them too. `fullscreen` is in no check: `switch.py`
-  has nothing it fails on. It exits non-zero on failure, and `scripts/release.sh` runs it before preparing a
-  release (`SKIP_ANIM_CHECK=1` skips it). About 25 minutes with three runs. Afterwards the scuttle that was running
-  is started again. Set `BASE_APP` or `HEAD_APP` to compare other bundles, such as a branch against main.
+- `just anim-check [runs]` (`check.sh`), on your Mac. It records this build alone, `runs` times (default 3), and
+  compares it with what is kept of the latest release in `benchmarks/` (below): `glide` under each of six
+  conditions and `more` under two, which is everything else that moves windows on one display. `check.py --store`
+  compares the medians: a measure fails when this build is worse by more than both a share of the release's value
+  and a fixed amount (the limits are at the top of `check.py`), latency and duration (`plat`, `pdur`) and slips and
+  freezes among them. Each command is compared too, since a run's totals hide a change that helps one and hurts
+  another: with three runs a command worse in every run is shown, and with five or more (`just anim-check 5`) it
+  fails. Three runs of one build against three more of it come out that way once in twenty, which over the five
+  hundred commands and measures of a check would fail every one. The slides between workspaces (`slide`,
+  `slide-windows`, `slide-more`) are held to what `slide.py` fails, not to the release, which may do them too.
+  `fullscreen` is recorded and fails nothing: `switch.py` has nothing it fails on. An animation the release did and
+  this build can't fails. It exits non-zero on failure, and `scripts/release.sh` runs it before preparing a
+  release (`SKIP_ANIM_CHECK=1` skips it), keeping this build's numbers as the new release's. About a quarter of an
+  hour with three runs. Afterwards the scuttle that was running is started again. `BASE=<tag>` compares with
+  another release, `HEAD_APP` checks another bundle.
+
+## The benchmarks kept of each release
+
+`benchmarks/<setup>/<version>.json`, in git (`store.py`). A release is recorded once on a setup and compared with
+from then on, so a check or a release records one build, not two.
+
+- **The setup is part of the path**: the Mac's model, its macOS, the main display's size, rate and scale, and
+  `measures.VERSION`, which goes up by hand when what a measure means changes. Numbers made on another setup are
+  never compared with: there is simply no file there yet, and the release is recorded for it. Each entry also keeps
+  its scenario's hash, and one made with another scenario is recorded again.
+- **`just anim-record <version> [animation...]`** (`record.sh`) records any release, downloaded once into
+  `build/anim-baseline/`, or with `--app` any bundle: every entry of the plan (`record.PLAN`, what the check
+  compares) that has too few runs, or only the animations named. Entries that have their runs are left alone, so a
+  session that stopped goes on where it was. `--fresh` adds another session beside those kept.
+- **What doesn't apply is noted, not recorded.** Before anything is on screen the build is asked: its `help` for
+  the scenario's commands, its `doctor` for the config the run needs. A release from before the slide gets
+  `"status": "not applicable"` and the reason for `slide`, in a second. The same if it answers a command with an
+  error in a first run.
+- **Days differ.** Two builds recorded in turns share whatever the Mac was doing; a release recorded last month
+  does not. So before it compares, the check makes one run of the release, kept nowhere, and sets it against the
+  kept runs (`record.sh <version> --anchor`). If it lies outside what they span by more than the check allows a
+  build to be worse, the Mac reads differently today: the release is recorded again, as a new session beside the
+  old, and this build is compared with that session alone. How much the same build varies from day to day on this
+  Mac has not been measured yet: `record.sh <version> --fresh` on a few days, then `store.py show <version>`.
+- Every build runs with the harness's config alone, not yours, as a release reads its config strictly and two
+  builds only compare under the same settings.
+- `store.py` lists what is kept for this setup, `store.py show <version>` a release's entries.
+
+To compare two builds in turns in one session, as the check did before the store, use `ab.sh`. `history.sh` still
+records several releases in turns into `build/`; `record.sh` does that one release at a time into the store.
 
 GitHub's macOS runners have no display to record and no Accessibility permission, so the second layer can't run
 in CI.

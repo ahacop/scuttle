@@ -17,7 +17,10 @@ A measure the head's recording could not be read for fails as `not measured`: it
 the base has none of (a release whose borders the recording can't be read by) is only shown.
 
 Usage: check.py --base <run dir>... --head <run dir>... [--shown <measure>,...] [--json]
+       check.py --store <base.json> <head.json> [--base-session last]
 --shown lists measures that are printed and fail nothing, for a scenario they were not written for.
+--store compares what store.py keeps of two builds, entry by entry (`from_store`): the release's runs were made
+once, on this setup, and are not recorded again. --base-session last takes only its latest session's.
 """
 import json
 import statistics
@@ -87,9 +90,9 @@ def median(values):
 
 
 def medians(runs):
-    """`runs`: run directories, or the rows analyze.py made of each."""
-    summaries = [summary(r if isinstance(r, list) else analyze(Path(r))) for r in runs]
-    result = {k: median(s[k] for s in summaries) for k in list(LIMITS) + list(ABSOLUTE)}
+    """`runs`: run directories, the rows analyze.py made of each, or each one's summary (as store.py keeps it)."""
+    summaries = [r if isinstance(r, dict) else summary(r if isinstance(r, list) else analyze(Path(r))) for r in runs]
+    result = {k: median(s.get(k) for s in summaries) for k in list(LIMITS) + list(ABSOLUTE)}
     result["pborders"] = all(s["pborders"] for s in summaries)
     result["pixels"] = all(s["pixels"] for s in summaries)
     return result
@@ -169,7 +172,79 @@ def split(argv):
     return groups["--base"], groups["--head"]
 
 
+def report(rows, commands, base_count, head_count):
+    """Prints a comparison and returns what failed in it."""
+    print(f"{base_count} base runs, {head_count} head runs, medians")
+    print(f"  {'':10} {'base':>8} {'head':>8} {'may be worse by':>16}")
+    for r in rows:
+        f = lambda v, r=r: "-" if v is None else r["fmt"].format(v)  # noqa: E731
+        limit = "(not measured)" if r["head"] is None else f"(at most {r['most']})" if "most" in r \
+            else "(shown only)" if r["allowed"] is None else f(r["allowed"])
+        print(f"  {r['measure']:10} {f(r['base']):>8} {f(r['head']):>8} {limit:>16}"
+              f"{'   NOT MEASURED' if r['head'] is None else '   WORSE' if r['failed'] else ''}")
+    if commands:
+        print("  by command, where the head's median is over its limit (lowest–highest of the runs):")
+        for c in commands:
+            print(f"  {c['n']:>3} {c['command'][:26]:26} {c['measure']:8} {c['base']:6.1f} ({c['base_range'][0]:.0f}–{c['base_range'][1]:.0f})"
+                  f" -> {c['head']:6.1f} ({c['head_range'][0]:.0f}–{c['head_range'][1]:.0f})"
+                  f"{'   WORSE' if c['failed'] else '   worse in every run' if c['clear'] else ''}")
+    return [r["measure"] for r in rows if r["failed"]] + [f"{c['measure']} of {c['command']}" for c in commands if c["failed"]]
+
+
+# Measures only shown for an animation, whatever they read: `more` has a floating window and the drags' placeholders
+# on screen, which borders.py takes for border pieces (the 0.24 release reads stray 58 and orphans 2 there).
+# Whether any of that is a border astray has not been looked into; `pstray`, read from the recording, is held.
+SHOWN = {"more": ("stray", "orphans")}
+
+
+def from_store(base_file, head_file, session=None):
+    """The head's kept entries against the base's (store.py): each animation measured by analyze.py as two sets of
+    runs are compared, a slide held to what slide.py fails, and an entry the base has and the head can't do a
+    failure. `session`: which of the base's runs, as store.runs takes it. Returns what failed."""
+    import store
+    base, head = store.load(base_file), store.load(head_file)
+    failed = []
+    for label, kept in head["entries"].items():
+        animation = label.split()[0]
+        print(f"== {label}")
+        was = base["entries"].get(label)
+        was = was if was and was.get("scenario") == kept.get("scenario") and was["status"] == "recorded" else None
+        if kept["status"] != "recorded":
+            print(f"  not applicable to {head['version']}: {kept['reason']}")
+            if was:
+                failed.append(f"{label}: {base['version']} did it and this build can't")
+            continue
+        head_runs, base_runs = kept["runs"], store.runs(was, session) or store.runs(was)
+        if kept["analyzer"] != "analyze.py":
+            for k, v in sorted(kept["runs"][-1]["summary"].items()):
+                values = [r["summary"].get(k) for r in base_runs]
+                before = "-" if not values or any(x is None for x in values) else f"{statistics.median(values):.1f}"
+                print(f"  {k:10} {before:>8} {'-' if v is None else f'{v:.1f}':>8}")
+            for f in sorted({f for r in head_runs for f in r["failures"]}):
+                print(f"  FAIL {f}")
+                failed.append(f"{label}: {f}")
+            continue
+        if not base_runs:
+            print(f"  nothing kept of {base['version']} to compare with: held to the fixed limits only")
+        before = medians([store.gate_summary(r) for r in base_runs]) if base_runs else {k: None for k in LIMITS}
+        rows = check(before, medians([store.gate_summary(r) for r in head_runs]), SHOWN.get(animation, ()))
+        commands = check_commands([store.gate_rows(r) for r in base_runs], [store.gate_rows(r) for r in head_runs])
+        failed += [f"{label}: {f}" for f in report(rows, commands, len(base_runs), len(head_runs))]
+    for label, was in base["entries"].items():
+        if label not in head["entries"] and was["status"] == "recorded":
+            print(f"== {label}\n  not recorded for {head['version']}")
+    return failed
+
+
 def main():
+    if "--store" in sys.argv:
+        i = sys.argv.index("--store")
+        session = sys.argv[sys.argv.index("--base-session") + 1] if "--base-session" in sys.argv else None
+        failed = from_store(sys.argv[i + 1], sys.argv[i + 2], session)
+        if failed:
+            print("FAIL:\n  " + "\n  ".join(failed))
+            sys.exit(1)
+        return print("OK")
     base_runs, head_runs = split(sys.argv[1:])
     if not base_runs or not head_runs:
         sys.exit(__doc__)
@@ -183,22 +258,9 @@ def main():
     commands = check_commands(base_rows, head_rows)
     if "--json" in sys.argv:
         print(json.dumps(dict(measures=[{k: v for k, v in r.items() if k != "fmt"} for r in rows], commands=commands), indent=1))
+        failed = [r["measure"] for r in rows if r["failed"]] + [f"{c['measure']} of {c['command']}" for c in commands if c["failed"]]
     else:
-        print(f"{len(base_runs)} base runs, {len(head_runs)} head runs, medians")
-        print(f"  {'':10} {'base':>8} {'head':>8} {'may be worse by':>16}")
-        for r in rows:
-            f = lambda v, r=r: "-" if v is None else r["fmt"].format(v)  # noqa: E731
-            limit = "(not measured)" if r["head"] is None else f"(at most {r['most']})" if "most" in r \
-                else "(shown only)" if r["allowed"] is None else f(r["allowed"])
-            print(f"  {r['measure']:10} {f(r['base']):>8} {f(r['head']):>8} {limit:>16}"
-                  f"{'   NOT MEASURED' if r['head'] is None else '   WORSE' if r['failed'] else ''}")
-        if commands:
-            print("  by command, where the head's median is over its limit (lowest–highest of the runs):")
-            for c in commands:
-                print(f"  {c['n']:>3} {c['command'][:26]:26} {c['measure']:8} {c['base']:6.1f} ({c['base_range'][0]:.0f}–{c['base_range'][1]:.0f})"
-                      f" -> {c['head']:6.1f} ({c['head_range'][0]:.0f}–{c['head_range'][1]:.0f})"
-                      f"{'   WORSE' if c['failed'] else '   worse in every run' if c['clear'] else ''}")
-    failed = [r["measure"] for r in rows if r["failed"]] + [f"{c['measure']} of {c['command']}" for c in commands if c["failed"]]
+        failed = report(rows, commands, len(base_runs), len(head_runs))
     if failed:
         print(f"FAIL: worse {', '.join(failed)}")
         sys.exit(1)

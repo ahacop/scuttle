@@ -33,7 +33,9 @@ first one, and hold `caffeinate -d` from the start of an unattended session.
 
 ## Rules
 
-- Compare by alternating builds in one session, never by benching one build and then the other.
+- Compare two builds by alternating them in one session (`ab.sh`), never by benching one and then the other.
+  The release check is the one exception: it compares with a release's kept numbers (`benchmarks/`), after one run
+  of the release to see that the Mac reads today as it did then.
 - A change meant to improve the numbers never touches `scripts/anim`, its scenarios or its measures. A measure
   that is wrong is fixed in a change of its own, and the baseline recorded again after it.
 - Never get a number by doing less: skipped steps, shorter glides, borders left untracked or anything else the

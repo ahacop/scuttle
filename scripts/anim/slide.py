@@ -314,6 +314,8 @@ def main():
                             "-frames:v", "1", str(out)], check=True)
     if "--json" in sys.argv:
         print(json.dumps(rows))
+        for f in failed:
+            print(f"FAIL {f}", file=sys.stderr)
     else:
         def shown(value):
             return "-" if value is None else value

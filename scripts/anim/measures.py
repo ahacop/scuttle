@@ -24,6 +24,10 @@ import analyze as glides  # noqa: E402
 import valid  # noqa: E402
 
 # analyze.py's summary, less what says whether the recording could be read.
+# Goes up when what a measure means changes: the numbers kept of each release (store.py) are filed under it, and
+# those of an earlier one are then not compared with but recorded again.
+VERSION = 1
+
 SKIPPED = {"pixels", "pborders"}
 # The measures of which more is better. Every other one is better lower.
 HIGHER = {"hz", "tick_hz", "scuttle tick_hz"}
@@ -89,6 +93,9 @@ def numbers(row):
     return found
 
 
+FAILURES = {}
+
+
 def analyzed(run, analyzer):
     """The analyzer's JSON for a run, or None, said on stderr, if it could not measure it."""
     if analyzer == "analyze.py":
@@ -100,7 +107,10 @@ def analyzed(run, analyzer):
             return None
     done = subprocess.run([sys.executable, str(here / analyzer), str(run), "--json"], capture_output=True, text=True)
     try:
-        return json.loads(done.stdout)
+        rows = json.loads(done.stdout)
+        # What the analyzer holds the run to and it failed, said on stderr beside the JSON (slide.py).
+        FAILURES[str(run)] = [line[5:] for line in done.stderr.splitlines() if line.startswith("FAIL ")]
+        return rows
     except json.JSONDecodeError:
         print(f"{run}: not measured ({done.stderr.strip()[-200:]})", file=sys.stderr)
         return None
@@ -121,6 +131,8 @@ def load(run, analyzer=None):
     return dict(analyzer=analyzer, summary=summarize(analyzer, data),
                 commands=[(r.get("n", n), r["command"], numbers(r)) for n, r in enumerate(rows)],
                 side=data.get("side") if analyzer == "analyze.py" else None,
+                flags={k: data["summary"][k] for k in SKIPPED if k in data["summary"]} if analyzer == "analyze.py" else {},
+                failures=FAILURES.get(str(run), []),
                 # slide.py's and switch.py's own rows, for what they read frame by frame.
                 rows=[] if analyzer == "analyze.py" else rows)
 

@@ -38,8 +38,8 @@ install: bundle
 docs:
     cd docs && jekyll serve --livereload --host 0.0.0.0
 
-# Record this build and the last release animating, alternating, and fail if this build is clearly worse.
-# Takes over the screen for about 25 minutes. See scripts/anim/README.md.
+# Record this build animating and fail if it is clearly worse than the last release, whose numbers are kept in
+# benchmarks/. Takes over the screen for about a quarter of an hour. See scripts/anim/README.md.
 anim-check runs="3":
     scripts/anim/check.sh {{runs}}
 
@@ -49,6 +49,11 @@ anim-check runs="3":
 # About 15 to 30 seconds a run. See scripts/anim/README.md.
 anim animation runs="1":
     scripts/anim/anim.sh {{animation}} {{runs}}
+
+# Record a release's benchmarks into benchmarks/ for this Mac, macOS and display: `just anim-record v0.24`, or
+# with animations after it. What doesn't apply to that release is noted as such and not recorded.
+anim-record +args:
+    scripts/anim/record.sh {{args}}
 
 # Run while you are at the Mac, before leaving it to record on its own: the recorder and scuttle each take one
 # picture of the screen, so that macOS asks now for any Screen Recording approval it would otherwise ask for

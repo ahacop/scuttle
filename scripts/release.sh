@@ -77,12 +77,14 @@ if [[ -z "$prepared" ]]; then
   fi
   # Animations against the last release, on this Mac's screen: see scripts/anim/README.md.
   if [[ -z "${SKIP_ANIM_CHECK:-}" ]]; then
-    echo "==> Checking animations against $latest (takes over the screen for a few minutes; SKIP_ANIM_CHECK=1 skips)"
-    scripts/anim/check.sh
+    echo "==> Checking animations against $latest (takes over the screen for a quarter of an hour; SKIP_ANIM_CHECK=1 skips)"
+    # What this build measures is kept as the release's, for the next one to be compared with (scripts/anim/store.py).
+    RECORD_AS="$tag" scripts/anim/check.sh
+    git add benchmarks
   fi
   sed -i '' "s/^## Unreleased\$/## $version/" CHANGELOG.md
   sed -i '' "s/^version: \".*\"\$/version: \"$version\"/" docs/_config.yml
-  git commit -q -m "Release $version" CHANGELOG.md docs/_config.yml
+  git commit -q -m "Release $version" CHANGELOG.md docs/_config.yml $([[ -z "${SKIP_ANIM_CHECK:-}" ]] && echo benchmarks)
   git push -q origin HEAD:main
   echo "==> Prepared and pushed Release $version"
 fi
