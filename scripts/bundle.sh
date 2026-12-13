@@ -7,9 +7,19 @@ cd "$(dirname "$0")/.."
 VERSION_SET="${VERSION:+1}"
 VERSION="${VERSION:-0.0}"
 BUILD="${BUILD:-1}"
-# Set IDENTITY to your own signing identity (security find-identity -p codesigning). Ad-hoc (-) works, but
-# macOS drops the Accessibility grant on every rebuild.
-IDENTITY="${IDENTITY:--}"
+# IDENTITY is the signing identity (security find-identity -p codesigning). Default: your Developer ID Application
+# certificate, if the keychain has one. macOS knows a build signed with it by its bundle id and team, so the
+# Accessibility and Screen Recording grants given once hold for every rebuild, wherever the bundle lies. Without one
+# the build is signed ad hoc (-), which works, but macOS takes every rebuild for a new app, drops the grants and asks
+# again: nothing unattended can use such a build.
+if [[ -z "${IDENTITY:-}" ]]; then
+  IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Developer ID Application:.*/\1/p' | head -1)"
+  if [[ -z "$IDENTITY" ]]; then
+    IDENTITY=-
+    echo "bundle.sh: no Developer ID Application identity found; signing ad hoc, so macOS will ask for this build's grants again" >&2
+  fi
+fi
 SIGN_FLAGS="${SIGN_FLAGS:-}"  # release packaging adds --options runtime --timestamp
 CONFIG=release
 [[ "${1:-}" == "--debug" ]] && CONFIG=debug

@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import borders as border_pieces  # noqa: E402
 import pixels  # noqa: E402
+import valid  # noqa: E402
 
 PIXEL_KEYS = ["pjit", "pstall", "ptorn", "pgap", "pbord", "pbmax", "pbjit", "pbhid", "pstray",
               "pjitm", "pstallm", "pjits", "pstalls", "pslip", "pfreeze", "plat", "pdur"]
@@ -90,8 +91,12 @@ def edge_metrics(series):
     return dict(stalls=stalls, reversals=reversals, rough=rough)
 
 
-def recording(run, trace, labels):
-    """The recording's readings and the frame of it that the trace's time `t` falls in, or None without a recording."""
+def recording(run, trace, labels, others=()):
+    """The recording's readings and the frame of it that the trace's time `t` falls in, or None without a recording.
+
+    Only the windows of the trace are kept, and `others` (switch.py's F, in full screen on a Space of its own, where
+    the trace doesn't see it): a wallpaper with some of F's blue in it read as a window F on one frame in ten, and
+    its edges, jumping about, were counted among the moving ones."""
     if not ((run / "screen.mp4").exists() and (run / "screen.json").exists()):
         return None
     try:
@@ -99,6 +104,8 @@ def recording(run, trace, labels):
     except (OSError, ValueError, KeyError) as error:
         print(f"no pixel measures: {error}", file=sys.stderr)
         return None
+    known = set(labels) | set(others)
+    data = dict(data, frames=[dict(f, w={l: span for l, span in f["w"].items() if l in known}) for f in data["frames"]])
     start = min(s[0][0] for s in trace.values())
     end = max(s[-1][0] for s in trace.values())
     times = {l: [s[0] for s in trace[l]] for l in labels}
@@ -108,6 +115,7 @@ def recording(run, trace, labels):
         grid.append({l: at(trace[l], times[l], t)[1:3] for l in labels if trace[l][0][0] <= t})
     shift = pixels.synchronize(data["frames"], grid)
     if shift is None:
+        print("no pixel measures: the recording could not be matched to the trace", file=sys.stderr)
         return None
     return data, lambda t: round((t - start) / FRAME) + shift
 
@@ -207,7 +215,8 @@ def analyze(run, with_pixels=True):
         if video:
             data, frame_of = video
             shown = pixels.measure(data, max(frame_of(t0 + wait) - (1 if wait else 0), 0), min(frame_of(t1), len(data["frames"])))
-        pieces.update(shown or {**{k: 0 for k in PIXEL_KEYS}, "pborders": False})
+        # Without a reading there is no measure: None, not 0, which would read as a perfect glide.
+        pieces.update(shown or {**{k: None for k in PIXEL_KEYS}, "pborders": False})
         pieces["pixels"] = shown is not None
         pieces["pwait"] = wait * 1000
         rows.append(dict(
@@ -303,9 +312,14 @@ def mean_of(rows, key):
     return sum(values) / len(values) if values else 0
 
 
+def shown(value, fmt):
+    """A measure as text; `-` where there is none, as when the recording could not be read."""
+    return "-" if value is None else format(value, fmt)
+
+
 def summary(rows):
     moving = [r for r in rows if r["states"]]
-    return dict(
+    result = dict(
         stalls=sum(r["stalls"] for r in rows),
         reversals=sum(r["reversals"] for r in rows),
         gap=max(r["gap"] for r in rows),
@@ -322,6 +336,16 @@ def summary(rows):
         missing=sum(r["missing"] for r in rows),
         unsettled=sum(r["unsettled"] for r in rows),
         orphans=max(r["orphans"] for r in rows),
+        pwait=max((r.get("pwait", 0) for r in rows), default=0),
+        pixels=all(r["pixels"] for r in rows),
+        pborders=any(r["pborders"] for r in rows),
+    )
+    # The recording's measures are a run's only if every command of it was read: a sum over the commands that were
+    # would be smaller for the run that lost one.
+    if not result["pixels"]:
+        result.update({k: None for k in PIXEL_KEYS})
+        return result
+    result.update(
         pjit=sum(r["pjit"] for r in moving) / len(moving),
         pstall=sum(r["pstall"] for r in rows),
         ptorn=sum(r["ptorn"] for r in rows),
@@ -337,15 +361,15 @@ def summary(rows):
         pstalls=sum(r["pstalls"] for r in rows),
         pslip=sum(r["pslip"] for r in rows),
         pfreeze=sum(r["pfreeze"] for r in rows),
-        plat=mean_of(moving, "plat"), pwait=max((r.get("pwait", 0) for r in rows), default=0),
+        plat=mean_of(moving, "plat"),
         pdur=mean_of(moving, "pdur"),
-        pixels=all(r["pixels"] for r in rows),
-        pborders=any(r["pborders"] for r in rows),
     )
+    return result
 
 
 def main():
     run = Path(sys.argv[1])
+    valid.refuse(run)
     rows = analyze(run, with_pixels="--no-pixels" not in sys.argv)
     side = scuttle_side(run)
     if "--json" in sys.argv:
@@ -356,15 +380,17 @@ def main():
         print(f"{r['command'][:28]:28} {r['ms']:5.0f} {r['states']:6d} {r['stalls']:6d} {r['reversals']:4d} "
               f"{r['rough']:6.2f} {r['gap']:6.1f} {r['torn']:5d} {r['hz']:5.1f} {r['stale']:6.0%} {r['border']:7.1f} {r['bfar']:5.0%} "
               f"{r['bmax']:5.0f} {r['bjit']:5.1f} {r['stray']:5d} {r['missing']:5d} {r['unsettled']:5d}")
-    if all(r["pixels"] for r in rows):
+    if any(r["pixels"] for r in rows):
         print(f"\n{'on screen':28} {'pjit':>5} {'pstall':>6} {'ptorn':>5} {'pgap':>6} {'pbord':>6} {'pbmax':>6} {'pbjit':>6} {'pbhid':>6} {'pstray':>6}")
         for r in rows:
-            print(f"{r['command'][:28]:28} {r['pjit']:5.1f} {r['pstall']:6d} {r['ptorn']:5d} {r['pgap']:6.0f} {r['pbord']:6.1f} "
-                  f"{r['pbmax']:6.0f} {r['pbjit']:6.1f} {r['pbhid']:6d} {r['pstray']:6d}")
+            print(f"{r['command'][:28]:28} {shown(r['pjit'], '5.1f'):>5} {shown(r['pstall'], '6d'):>6} {shown(r['ptorn'], '5d'):>5} "
+                  f"{shown(r['pgap'], '6.0f'):>6} {shown(r['pbord'], '6.1f'):>6} {shown(r['pbmax'], '6.0f'):>6} "
+                  f"{shown(r['pbjit'], '6.1f'):>6} {shown(r['pbhid'], '6d'):>6} {shown(r['pstray'], '6d'):>6}")
         print(f"\n{'on screen, by kind':28} {'pjitm':>5} {'pstallm':>7} {'pjits':>5} {'pstalls':>7} {'pslip':>5} {'pfreeze':>7} {'plat':>5} {'pdur':>5}")
         for r in rows:
-            print(f"{r['command'][:28]:28} {r['pjitm']:5.1f} {r['pstallm']:7d} {r['pjits']:5.1f} {r['pstalls']:7d} {r['pslip']:5d} "
-                  f"{r['pfreeze']:7d} {r['plat']:5.0f} {r['pdur']:5.0f}")
+            print(f"{r['command'][:28]:28} {shown(r['pjitm'], '5.1f'):>5} {shown(r['pstallm'], '7d'):>7} {shown(r['pjits'], '5.1f'):>5} "
+                  f"{shown(r['pstalls'], '7d'):>7} {shown(r['pslip'], '5d'):>5} {shown(r['pfreeze'], '7d'):>7} "
+                  f"{shown(r['plat'], '5.0f'):>5} {shown(r['pdur'], '5.0f'):>5}")
         print()
     if side:
         print(f"SCUTTLE ticks {side['tick_hz']:.1f} Hz (p95 interval {side['tick_p95_ms']:.1f} ms), "
@@ -395,7 +421,10 @@ def main():
               f"pbmax {s['pbmax']:.0f}  pbjit {s['pbjit']:.1f}  pbhid {s['pbhid']}  pstray {s['pstray']}")
         print(f"BY KIND moved pjitm {s['pjitm']:.1f} pstallm {s['pstallm']}  resized pjits {s['pjits']:.1f} pstalls {s['pstalls']}  "
               f"pslip {s['pslip']}  pfreeze {s['pfreeze']}  plat {s['plat']:.0f} ms  pdur {s['pdur']:.0f} ms")
-
+    else:
+        unread = [r["command"] for r in rows if not r["pixels"]]
+        print(f"ON SCREEN not measured: the recording could not be read for {len(unread)} of {len(rows)} commands"
+              f"{' (' + ', '.join(unread[:4]) + ')' if len(unread) < len(rows) else ''}. Nothing above says what the display showed.")
 
 if __name__ == "__main__":
     main()

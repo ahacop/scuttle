@@ -1,0 +1,19 @@
+# The strip scrolling alone: focus moves to a column that is partly out of view, so every window moves and none is
+# resized. Starts as scenario.txt does: three half-width columns A B C, A focused, C hanging over the right edge.
+sleep 0.5
+focus right
+sleep 0.9
+focus right
+sleep 0.9
+focus left
+sleep 0.9
+focus left
+sleep 0.9
+focus right
+sleep 0.9
+focus right
+sleep 0.9
+focus left
+sleep 0.9
+focus left
+sleep 0.9

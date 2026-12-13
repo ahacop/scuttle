@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import ScreenCaptureKit
 
 /// What the workspace slide and the overview ask of ScreenCaptureKit: stills, without the cursor, of a display's
@@ -33,5 +34,37 @@ enum ScreenCapture {
         try? await SCScreenshotManager.captureImage(
             contentFilter: SCContentFilter(desktopIndependentWindow: window),
             configuration: configuration(width: width, height: height))
+    }
+
+    /// `scuttle debug screen-recording`: takes one still of the main display, as the slide and the overview do, and
+    /// says whether macOS let it. Run without the app, opened as the bundle (`open -n -W scuttle.app --args debug
+    /// screen-recording`) so that macOS counts it as scuttle and not as the terminal. It is there to have macOS ask
+    /// now for whatever it would ask at the next slide: the first request, or its periodic "allow again?". Waits up
+    /// to two minutes for an answer. Exit 0 with a picture, 1 without.
+    static func check() -> Int32 {
+        if !CGPreflightScreenCaptureAccess() {
+            CGRequestScreenCaptureAccess()
+            print("screen-recording: scuttle has no Screen Recording grant. macOS has asked, or lists scuttle under "
+                + "System Settings > Privacy & Security > Screen & System Audio Recording.")
+            return 1
+        }
+        final class Outcome: @unchecked Sendable { var done = false, image: CGImage? }
+        let outcome = Outcome()
+        Task.detached {
+            if let content = await content(), let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) {
+                outcome.image = await desktop(of: display, in: content,
+                                              configuration: configuration(width: display.width, height: display.height))
+            }
+            outcome.done = true
+        }
+        let deadline = Date().addingTimeInterval(120)
+        while !outcome.done, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        guard let image = outcome.image else {
+            print(outcome.done ? "screen-recording: macOS gave scuttle no picture of the screen"
+                               : "screen-recording: no answer from macOS in two minutes; is a prompt waiting?")
+            return 1
+        }
+        print("screen-recording: ok, \(image.width) by \(image.height)")
+        return 0
     }
 }

@@ -1,0 +1,11 @@
+# A window opening and closing alone: its neighbours make room and then fill it. The glide of an opening window is
+# measured from scuttle's first step, not from the command (`pwait`; see the README). Starts as scenario.txt does:
+# three half-width columns A B C, A focused.
+sleep 0.5
+# Something the recording can be matched to the trace by before the window opens.
+switch-preset-column-width
+sleep 0.9
+open D #6a1b9a
+sleep 1.5
+close D
+sleep 1.2

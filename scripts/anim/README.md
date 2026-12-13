@@ -9,22 +9,41 @@ APP=$PWD/build/scuttle.app scripts/anim/bench.sh /tmp/anim/mine 3
 To record one animation with this build and measure only it, with its own analyzer:
 
 ```sh
-just anim slide        # or glide, more, swap, fullscreen, slide-windows, slide-more; `just anim slide 3` for three runs
+just anim resize       # `just anim resize 3` for three runs; scripts/anim/animations.py lists them all
 ```
 
 `anim.sh` bundles and signs `build/scuttle.app`, records the animation's scenario with `run.sh` and runs that
-animation's analyzer, failing if it finds a failure. Use it while working on one animation; `check.sh` (`just
-anim-check`) compares everything with the last release before a release.
+animation's analyzer, failing if it finds a failure. Use it while working on one animation. To compare two builds
+on one animation, `ANIMATION=resize scripts/anim/ab.sh ...` (below); `check.sh` (`just anim-check`) compares with the
+last release before a release.
+
+`animations.py` is the one list of what can be recorded: every script reads it, so a new animation is an entry
+there and a scenario file. One behaviour each, so that work on resizing records resizing and nothing else:
+
+| animation | what it records | analyzer |
+|---|---|---|
+| `presets` | `switch-preset-column-width` and `maximize-column` | `analyze.py` |
+| `retarget` | a second width command 80 ms into the first's glide | `analyze.py` |
+| `resize` | `resize width` in steps, three in a row as a key held, `balance-sizes` | `analyze.py` |
+| `scroll` | the strip scrolling as focus moves to a column out of view | `analyze.py` |
+| `swap` | `move left` and `right` | `analyze.py` |
+| `open` | a window opening and closing | `analyze.py` |
+| `float` | `layout floating` and `tiling` | `analyze.py` |
+| `scuttle-fullscreen` | scuttle's own `fullscreen`, on and off | `analyze.py` |
+| `drag` | a window's edge dragged, and a window dragged onto another column | `analyze.py` |
+| `fullscreen` | switching to and from a window in macOS's native full screen (`FULLSCREEN=1`) | `switch.py` |
+| `slide` | `workspace-switch = 'slide'` between workspace 4, empty, and 5 | `slide.py` |
+| `slide-windows` | the same with windows on workspace 4 too (`OTHER=4`) | `slide.py` |
+
+and three that take several at once, which the release check and the history are recorded with:
 
 | animation | scenario | analyzer |
 |---|---|---|
-| `glide` | `scenario.txt` | `analyze.py`, borders included |
-| `more` | `scenario-more.txt` | `analyze.py` |
-| `swap` | `scenario-swap.txt` | `analyze.py` |
-| `fullscreen` | `scenario-fullscreen.txt`, with `FULLSCREEN=1` | `switch.py` |
-| `slide` | `scenario-slide.txt`, with `workspace-switch = 'slide'` | `slide.py` |
-| `slide-windows` | the same with `OTHER=4`: windows on workspace 4 too | `slide.py` |
+| `glide` | `scenario.txt`: presets, maximize, a retarget, a swap, a window opening | `analyze.py`, borders included |
+| `more` | `scenario-more.txt`: scroll, resize, balance, scuttle's fullscreen, floating, a close, the drags | `analyze.py` |
 | `slide-more` | `scenario-slide-more.txt`, with `OTHER=4` | `slide.py` |
+
+A path to a scenario file of your own is taken wherever a name is, and measured by `analyze.py`.
 
 `bench.sh` runs `run.sh` several times and prints each measure's mean and range. `run.sh` on its own makes one
 recording and prints a table per command. Each run takes over the screen for about 20 seconds on workspace 5,
@@ -69,6 +88,22 @@ which must be empty, and returns to the workspace it started on. Don't touch the
 - `table.py`: `ab.sh`'s runs side by side, a row per build under each condition, and with `--commands` per
   command: a change can help one kind of command and hurt another, which a run's totals hide.
 - `animcal.swift`, `cal.sh`, `cal.py`: calibration. See below.
+- `manifest.py`: before a recording, refuses to make one that would measure something else: no Screen Recording grant for the app it runs under (the
+  recording would show no window), Reduce Motion on, a
+  main display not at 60 Hz (the recording and every analyzer count 60 frames a second), or windows already on a
+  workspace the run uses (`ANIM_SKIP_PREFLIGHT=1` records anyway). And `manifest.json` in every run directory: the
+  bundle with its version and a hash of its binary, the harness's commit, the Mac, its display, power and load, and
+  all that run.sh was asked. It is what tells one run directory from another months later.
+- `valid.py`: whether a run can be counted at all, asked by run.sh of every run before anything measures it. A run
+  is not counted when a window that is none of its own was on screen over it (macOS asking for Screen Recording, an
+  alert, another app's window: animbench lists every such window in `intruders.csv`), when scuttle said it has no
+  Screen Recording grant and so never slid, or when there is no recording. run.sh then exits 76, the script that
+  called it stops there and prints why, and the run keeps an `invalid.txt` that every analyzer refuses. A prompt
+  nobody is there to answer stays up, so the runs after it are not made at all. `ANIM_IGNORE_WINDOWS=<app>,<app>`
+  lets an app's windows be.
+- `measures.py`: a run's measures whatever its analyzer, in one shape, which `compare.py`, `table.py`, `report.py`
+  and `history.py` read. A measure that could not be taken is `None` there and `-` or `not measured` in every table.
+- `report.py`: `report.html` in an ab.sh or check.sh out directory. See "Looking" below.
 - `awake.sh`: sourced by every script that records. It keeps the display awake while the script runs and refuses
   to start with the screen locked: a display asleep fires no display link, so nothing animates.
 
@@ -80,6 +115,36 @@ jump, and a border the trace has within a few points of its window can be hidden
 When they disagree, the `p` measures are right. And look: `sheet.py <run> --top` puts sixteen frames of the top of
 the screen one under the other, and a border drawn in the menu bar is plain there when no measure was written to
 look for it. A measure only finds what someone thought to ask; before calling a change better, look at its frames.
+
+A measure that could not be taken is missing, not 0. A recording that can't be matched to the trace, or a command
+too short to read, leaves that run without `p` measures: analyze.py prints `-`, table.py leaves the run out of the
+mean and says `2/3`, and check.py fails the head build with `not measured` rather than pass it unseen. `plat` and
+`pdur` are missing too for a command that moved nothing on screen. Only the windows of the trace are read from the
+recording: a wallpaper with some of window F's blue in it once read as a window on one frame in ten.
+
+## Before leaving the Mac to record
+
+`just anim-ready` (`ready.sh`), run while you are there. It is not a recording: no window opens and nothing moves.
+The two apps that take the screen in a recording each take one picture of it: ffmpeg one frame, and
+`build/scuttle.app`, opened as an app for a moment, one still (`scuttle debug screen-recording`). macOS asks when an
+app takes the screen, so it asks now for what it would otherwise ask for in the middle of an unattended session: a
+first request for Screen Recording, or its periodic "allow again?" for an app that records the screen. Answer what
+comes up and run it again until it prints `READY`. Run it from the app the recordings will be started from, since
+ffmpeg's grant is that app's. Every build signed with your Developer ID is one app to macOS (`scripts/bundle.sh`
+signs with it by default), so the answer holds for rebuilds made while you are away and for the scuttle already
+running; a build signed ad hoc is a new app each time and is refused. It cannot say when macOS will next ask again:
+a prompt that falls due later still stops the session at that run, with the reason in `invalid.txt`.
+
+## Looking
+
+`ab.sh` and `check.sh` leave `report.html` beside their runs (`report.py <out dir>` writes it again). For each
+condition: what was recorded, from the manifests, with a warning where the builds were not recorded alike or the
+Mac was busy; every measure, a column per build; and for each command the path of the edge that travelled furthest,
+as the display showed it, every run of every build drawn over the others, how far it moved on each frame (a stall
+is a frame at zero, a frame shown twice and caught up a zero and then a spike), and sixteen frames of the recording
+from the command on, one build's strip under the other's so that a column is one moment. For slides and
+full-screen switches it draws the cover or the slide per frame and pairs the analyzers' own frame sheets. Hover a
+chart for each run's reading on a frame.
 
 Some things are bugs, not numbers, and fail a check whatever the build compared with does: a border piece somewhere
 its window never asked it to be (`stray`, `pstray`), one off its window once the window has stopped (`unsettled`),
@@ -101,7 +166,8 @@ nothing on screen shows as long as no other window is animating.
 
 ## Scenarios
 
-`scenario.txt`, the default, is width presets, maximize, a retarget mid-glide, a column swap and a window opening.
+Each one-behaviour animation has a scenario of its own, `scenario-<name>.txt`, which repeats its commands a few
+times: one command once in one run is a dozen frames. `scenario.txt`, the default, is width presets, maximize, a retarget mid-glide, a column swap and a window opening.
 `scenario-more.txt` is the rest of what scuttle animates on one display: the strip scrolling as focus moves to a
 column out of view, `resize width` in small steps and three in a row, `balance-sizes`, `fullscreen` on and off,
 `layout floating` and `tiling`, a window closing, and the mouse dragging a window's edge and dragging a window
@@ -116,8 +182,7 @@ first, so the same scenario slides between two workspaces in use: an empty works
 windows on the arriving side. `scenario-slide-more.txt`, also with `OTHER=4` and with workspace 3 empty too, is the
 rest of what slides: a workspace two away, `workspace prev` and `next`, a second switch 80 ms into the first, and
 `move-window-to-workspace --follow`. The last is held to sliding and to arriving with the window in the picture slid
-to (`APPEARED` in slide.py); the columns it left close up before its slide starts. Give one as run.sh's second argument, or as `SCENARIO=scripts/anim/scenario-more.txt` to
-ab.sh, bench.sh and check.sh. The drags move the real pointer and press its button.
+to (`APPEARED` in slide.py); the columns it left close up before its slide starts. Give one as run.sh's second argument, as `SCENARIO=` to bench.sh, or by name as `ANIMATION=` to ab.sh. The drags move the real pointer and press its button.
 
 Every column is as tall as the display and holds one window, so there are no heights to test; macOS full screen
 is not a layout of scuttle's, and only the switch to and from it is recorded. Not covered: a second display, other
@@ -188,12 +253,17 @@ tracking.
 
 Runs vary with whatever else the Mac is doing, sometimes more than a change being measured. To compare builds or
 settings, alternate them in one session (A, B, A, B, ...) rather than benching one and then the other. `ab.sh` does
-that for any number of them and prints each one's measures:
+that for any number of them, reversing the order every other round (A B, B A, ...) so that going first falls on
+each alike, prints each one's measures and `table.py`'s side by side, and writes `report.html`:
 
 ```sh
 scripts/anim/ab.sh /tmp/anim/ab 3 base=build/ab/base/scuttle.app head=build/scuttle.app \
   "untracked=build/scuttle.app::--env SCUTTLE_NO_BORDER_TRACKING=1"
+ANIMATION=resize scripts/anim/ab.sh /tmp/anim/resize 3 base=build/ab/base/scuttle.app head=build/scuttle.app
+ANIMATION=slide-windows scripts/anim/ab.sh /tmp/anim/slide 3 base=... head=...
 ```
+
+`ANIMATION` is any of `animations.py`'s or a scenario file, measured by its own analyzer; without it, `glide`.
 
 Build each bundle with `IDENTITY=<your Developer ID hash> scripts/bundle.sh` so the Accessibility permission carries
 over, and copy it aside (`ditto build/scuttle.app build/ab/base/scuttle.app`) before building the next. Don't build
@@ -209,14 +279,22 @@ Two layers keep animations from getting worse:
   back; neighbouring columns keep their gap; a step of 40 windows stays far under a display frame. They don't see
   apps or the window server. `scripts/tests/test_anim_check.py` checks this harness's own measures on made-up traces.
 - `just anim-check [runs]` (`check.sh`), on your Mac. It bundles this build and downloads the latest release into
-  `build/anim-baseline/`, records each `runs` times (default 3) under each of six conditions, alternating, and
-  compares the medians with `check.py`. A release from before `SCUTTLE_CONFIG` draws its borders in your colours,
-  which the recording can't be read by, so the borders' `p` measures are only shown against it. A measure fails when this build is worse by more than both a share of the release's value and a fixed
-  amount (the limits are at the top of `check.py`). Then it records this build alone sliding between workspaces
-  (`slide`, `slide-windows`, `slide-more`) and fails on what `slide.py` fails: those are not compared with the
-  release, which may do them too. It exits non-zero on failure, and `scripts/release.sh` runs
-  it before preparing a release (`SKIP_ANIM_CHECK=1` skips it). Afterwards the scuttle that was running is started
-  again. Set `BASE_APP` or `HEAD_APP` to compare other bundles, such as a branch against main.
+  `build/anim-baseline/`, and records both, alternating and with the one that goes first changing every round,
+  `runs` times (default 3): `glide` under each of six conditions, then `more` under `MORE_CONDITIONS` (default
+  `ideal:glide ideal:instant`; `""` skips it), which is everything else that moves windows on one display and was
+  not compared with the release while only `glide` was. `check.py` compares the medians: a measure fails when this
+  build is worse by more than both a share of the release's value and a fixed amount (the limits are at the top of
+  `check.py`), latency and duration (`plat`, `pdur`) and slips and freezes among them. A release from before
+  `SCUTTLE_CONFIG` draws its borders in your colours, which the recording can't be read by, so the borders' `p`
+  measures are only shown against it. Each command is compared too, since a run's totals hide a change that helps
+  one and hurts another: with three runs a command worse in every run is shown, and with five or more
+  (`just anim-check 5`) it fails. Three runs of one build against three more of it come out that way once in
+  twenty, which over the five hundred commands and measures of a check would fail every one. Then it records this
+  build alone sliding between workspaces (`slide`, `slide-windows`, `slide-more`) and fails on what `slide.py`
+  fails: those are not compared with the release, which may do them too. `fullscreen` is in no check: `switch.py`
+  has nothing it fails on. It exits non-zero on failure, and `scripts/release.sh` runs it before preparing a
+  release (`SKIP_ANIM_CHECK=1` skips it). About 25 minutes with three runs. Afterwards the scuttle that was running
+  is started again. Set `BASE_APP` or `HEAD_APP` to compare other bundles, such as a branch against main.
 
 GitHub's macOS runners have no display to record and no Accessibility permission, so the second layer can't run
 in CI.

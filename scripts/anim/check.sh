@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Benches this build against the last release, alternating them, and fails if this build animates clearly worse.
 # Usage: scripts/anim/check.sh [runs of each under each condition, default 3]
-# Takes over the screen for about 25 seconds a run, 36 runs by default, a quarter of an hour (workspace 5, which
-# must be empty); don't touch the mouse or keyboard meanwhile. Afterwards the scuttle that was running before is started again.
-# Then it records this build sliding between workspaces (anim.sh's slide, slide-windows and slide-more, two minutes
-# more; workspaces 3 and 4 must be empty too) and fails on what slide.py fails. SLIDES="" skips that, or names others.
+# Three parts, about 25 minutes with three runs; `runs` of 5 or more also lets one command fail the check (check.py):
+#   1. `glide` under six conditions, both builds: 36 runs of about 25 seconds, a quarter of an hour
+#   2. `more`, the rest of what moves windows on one display, under MORE_CONDITIONS (default `ideal:glide
+#      ideal:instant`), both builds: 12 runs, six minutes. MORE_CONDITIONS="" skips it
+#   3. this build alone sliding between workspaces (anim.sh's slide, slide-windows and slide-more, two minutes),
+#      failing on what slide.py fails. SLIDES="" skips that, or names others
+# Takes over the screen meanwhile, on workspaces 3, 4 and 5, which must be empty; don't touch the mouse or keyboard.
+# Afterwards the scuttle that was running before is started again. Leaves `report.html` beside the runs of parts 1
+# and 2: the measures, each command's frames build under build, and its edges' paths (report.py).
 #
 # HEAD_APP: the build to check. Default: build/scuttle.app, bundled here first, signed with your Developer ID so the
 #   Accessibility grant carries over.
@@ -47,26 +52,46 @@ restore() {
 trap restore EXIT
 
 export ANIM_BIN="$out/bin"
-# Each condition is a kind of test window and a resize setting (run.sh's PROFILE and RESIZE): a build that only
-# animates well with windows that do all they are asked at once is not better.
-conditions="${CONDITIONS:-ideal:glide ideal:instant slow:glide shared:glide grid:glide minimum:glide}"
-# Alternating, so whatever else the Mac does in the meantime falls on both builds alike.
-for i in $(seq "$runs"); do
-  for condition in $conditions; do
-    for side in base head; do
-      app="$BASE_APP"; [[ $side == head ]] && app="$HEAD_APP"
-      dir="$out/$side-${condition/:/-}-$i"
-      echo "==> run $i of $runs: $side, $condition"
-      APP="$app" PROFILE="${condition%%:*}" RESIZE="${condition#*:}" "$here/run.sh" "$dir" >"$out/log-${dir##*/}.txt" 2>&1 || { cat "$out/log-${dir##*/}.txt"; exit 1; }
-      sleep 1
+failed=0
+# compare <animation> <out dir> <conditions>: both builds `runs` times under each condition, then check.py.
+compare() {
+  local animation="$1" dir_out="$2" conditions="$3" shown="${4:-}" i condition side sides dir
+  mkdir -p "$dir_out"
+  eval "$(python3 "$here/animations.py" shell "$animation")"
+  for i in $(seq "$runs"); do
+    # Alternating, so whatever else the Mac does in the meantime falls on both builds alike, and the one that goes
+    # first changing every round, so going first does too.
+    sides="base head"; (( i % 2 == 0 )) && sides="head base"
+    for condition in $conditions; do
+      for side in $sides; do
+        app="$BASE_APP"; [[ $side == head ]] && app="$HEAD_APP"
+        dir="$dir_out/$side-${condition/:/-}-$i"
+        echo "==> $animation, run $i of $runs: $side, $condition"
+        APP="$app" PROFILE="${condition%%:*}" RESIZE="${condition#*:}" ANIM_ANALYZER="$analyzer" NO_ANALYZE=1 \
+          ANIM_ORDER="round $i, $side of '$sides'" "$here/run.sh" "$dir" "$scenario" >"$dir_out/log-${dir##*/}.txt" 2>&1 \
+          || { cat "$dir_out/log-${dir##*/}.txt"; exit 1; }
+        sleep 1
+      done
     done
   done
-done
-failed=0
-for condition in $conditions; do
-  echo "== $condition"
-  python3 "$here/check.py" --base "$out/base-${condition/:/-}"-[0-9]* --head "$out/head-${condition/:/-}"-[0-9]* || failed=1
-done
+  for condition in $conditions; do
+    echo "== $animation, $condition"
+    python3 "$here/check.py" --base "$dir_out/base-${condition/:/-}"-[0-9]* --head "$dir_out/head-${condition/:/-}"-[0-9]* \
+      ${shown:+--shown "$shown"} || failed=1
+  done
+  python3 "$here/report.py" "$dir_out" || true
+}
+# Each condition is a kind of test window and a resize setting (run.sh's PROFILE and RESIZE): a build that only
+# animates well with windows that do all they are asked at once is not better.
+compare glide "$out" "${CONDITIONS:-ideal:glide ideal:instant slow:glide shared:glide grid:glide minimum:glide}"
+# The strip scrolling, resize, balance, scuttle's fullscreen, floating, a window closing and the drags: none of
+# them was compared with the release while only `glide` was.
+more="${MORE_CONDITIONS-ideal:glide ideal:instant}"
+# `stray` and `orphans` are only shown for it: the 0.24 release reads 58 and 2 there, with a floating window and the
+# drags' placeholders on screen, which borders.py takes for border pieces. Whether any of that is a border astray
+# has not been looked into; `pstray`, read from the recording, is held as everywhere.
+[[ -n "$more" ]] && compare more "$out/more" "$more" stray,orphans
+unset ANIMATION
 # The slide between workspaces is held to what must not happen (slide.py: a flash, a seam, a pop, a cut, a refused
 # switch), not to the release: this build alone, once each. A slide that had got worse went out in a release while
 # only the glides were checked.

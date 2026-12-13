@@ -62,6 +62,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analyze  # noqa: E402
+import valid  # noqa: E402
 
 W, H = 96, 54
 COLOURS = [(0xd8, 0x1b, 0x60), (0x00, 0xa6, 0x51), (0xff, 0x8f, 0x00)]  # run.sh's windows A, B and C
@@ -238,6 +239,7 @@ def switches_workspace(command):
 
 def main():
     run = Path(sys.argv[1])
+    valid.refuse(run)
     events, trace, _, _ = analyze.load(run)
     video = analyze.recording(run, trace, sorted(trace))
     if not video:

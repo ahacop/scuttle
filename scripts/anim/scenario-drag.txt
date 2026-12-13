@@ -1,0 +1,12 @@
+# The mouse alone: A's right edge dragged 300 points left and back, which resizes its column on release, then A
+# dragged by its title bar onto the column to its right and back, which swaps the two. The drags move the real
+# pointer and press its button. Starts as scenario.txt does: three half-width columns A B C, A focused.
+sleep 0.5
+drag A right -300
+sleep 1.0
+drag A right 300
+sleep 1.0
+drag A title 1500 0.6
+sleep 1.2
+drag A title -1500 0.6
+sleep 1.2

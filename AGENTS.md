@@ -40,9 +40,14 @@ Check claims about features against this list and the docs, not against other ti
 - `just build`, `just test` (Swift tests and `scripts/tests`), `IDENTITY=<hash> scripts/bundle.sh` for a signed
   bundle that keeps its Accessibility grant.
 - Animation performance is measured with `scripts/anim` (see its README). Recordings take over the screen and need
-  it unlocked and left alone. While working on one animation, record and measure only it with `just anim <name>`
-  (`glide`, `more`, `swap`, `fullscreen`, `slide`, `slide-windows`, `slide-more`); `just anim-check` compares the
-  glides with the last release and holds the slides to what must not happen.
+  it unlocked and left alone. While working on one behaviour, record and measure only it with `just anim <name>`
+  (`presets`, `retarget`, `resize`, `scroll`, `swap`, `open`, `float`, `scuttle-fullscreen`, `drag`, `fullscreen`,
+  `slide`, `slide-windows`; `scripts/anim/animations.py` lists them), and compare two builds on it with
+  `ANIMATION=<name> scripts/anim/ab.sh`, which leaves a `report.html` of numbers, paths and frames. `just anim-check`
+  compares `glide` and `more` with the last release and holds the slides to what must not happen.
+- Before a session that records with nobody at the Mac, have the user run `just anim-ready` (or run it while they
+  watch) until it prints `READY`: it makes macOS ask for Screen Recording then, not mid-session. A run that exits 76
+  or has an `invalid.txt` did not run; report that, never its numbers.
 - Before a change meant to make animations faster or smoother, read `.claude/skills/anim-perf/SKILL.md` (the
   `anim-perf` skill): the baseline, the A/B loop and the rules that keep the numbers honest.
 - Commit and push only when asked.

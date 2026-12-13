@@ -20,42 +20,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 here = Path(__file__).parent
-ANALYZERS = {"glide": "analyze.py", "more": "analyze.py", "swap": "analyze.py", "fullscreen": "switch.py",
-             "slide": "slide.py", "slide-windows": "slide.py", "slide-more": "slide.py"}
-# analyze.py's summary, less what says whether the recording could be read.
-SKIPPED = {"pixels", "pborders"}
+sys.path.insert(0, str(here))
+from animations import ANALYZERS  # noqa: E402
+from measures import summarize  # noqa: E402
 
 
 def version(tag):
     return tuple(int(p) for p in tag.lstrip("v").split("."))
-
-
-def mean(values):
-    values = [v for v in values if v is not None]
-    return sum(values) / len(values) if values else None
-
-
-def measures(animation, data):
-    """One number per measure for a run, from its analyzer's JSON."""
-    if ANALYZERS[animation] == "analyze.py":
-        result = {k: v for k, v in data["summary"].items() if k not in SKIPPED}
-        result.update({f"scuttle {k}": v for k, v in (data.get("side") or {}).items() if isinstance(v, (int, float))})
-        return result
-    if ANALYZERS[animation] == "switch.py":
-        return dict(wait=mean(r["wait"] for r in data), ms=mean(r["ms"] for r in data),
-                    frames=mean(r["frames"] for r in data), cuts=sum(r["frames"] <= 1 for r in data))
-    # slide.py: a switch another interrupted, the one after it and a window's move are not held to a clean slide.
-    held = [r for r in data if not r["interrupted"] and not r["retarget"] and not r["moved"]]
-    return dict(wait=mean(r["wait"] for r in data), ms=mean(r["ms"] for r in held),
-                frames=mean(r["frames"] for r in held),
-                cuts=sum(r["frames"] <= 1 for r in data if not r["interrupted"] and not r["retarget"]),
-                flash=max((r["flash"] for r in held), default=0),
-                bare=max((r["bare"] or 0 for r in held), default=0),
-                seam=max((r["seam"] or 0 for r in held), default=0),
-                pop=max((r["pop"] or 0 for r in held if not r["first"]), default=0),
-                settle=mean(r["settle"] for r in held), stall=sum(r["stall"] for r in data),
-                jolt=sum(len(r["jolt"]) for r in data),
-                jolted=sum(bool(r["jolt"]) for r in data), switches=len(data))
 
 
 def measure(animation, run, again):
@@ -65,7 +36,7 @@ def measure(animation, run, again):
     done = subprocess.run([sys.executable, str(here / ANALYZERS[animation]), str(run), "--json"],
                           capture_output=True, text=True)
     try:
-        result = measures(animation, json.loads(done.stdout))
+        result = summarize(ANALYZERS[animation], json.loads(done.stdout))
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         print(f"{run}: not measured ({error}; {done.stderr.strip()[-200:]})", file=sys.stderr)
         return None

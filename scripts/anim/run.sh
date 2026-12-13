@@ -18,7 +18,10 @@
 # OTHER=<n> puts two more windows, D and E, on workspace n, which must be empty too, so that a switch between it and
 # the test windows' workspace has windows on both sides (scenario-slide.txt; slide.py then measures `bare`).
 # RESIZE is `[animations] resize`: glide (default) or instant. CONFIG_SET adds settings, as config.py takes them.
-# NO_ANALYZE=1 records without measuring.
+# NO_ANALYZE=1 records without measuring. ANIM_SKIP_PREFLIGHT=1 records where manifest.py's check would refuse.
+# A run with a window over it that is none of its own (a permission prompt, say), without scuttle's Screen Recording
+# grant or without a recording exits 76 and leaves an invalid.txt saying why; nothing measures it. See valid.py.
+# Every run leaves a manifest.json: the build, the Mac, its display and load, and all that was asked here.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/awake.sh"
@@ -49,6 +52,14 @@ if [[ -n "${APP:-}" ]]; then
   for _ in $(seq 50); do scuttle version >/dev/null 2>&1 && scuttle list-workspaces >/dev/null 2>&1 && break; sleep 0.2; done
   sleep 1.5
 fi
+# Nothing is recorded where the measures would be wrong: Reduce Motion, a display not at 60 Hz, or windows already
+# on a workspace the run uses. See manifest.py.
+if [[ -z "${ANIM_SKIP_PREFLIGHT:-}" ]]; then
+  python3 "$here/manifest.py" check "$scenario" "$workspace" ${OTHER:-} || exit 1
+fi
+python3 "$here/manifest.py" write "$out" "$scenario"
+# Where scuttle's own log stands now: what it says from here on is this run's (valid.py reads it for a refused grant).
+said_from="$(stat -f %z "$HOME/Library/Logs/scuttle.log" 2>/dev/null || echo 0)"
 orig="$(scuttle list-workspaces --focused)"
 pids=()
 cleanup() { kill "${pids[@]}" 2>/dev/null || true; scuttle workspace "$orig" >/dev/null 2>&1 || true; }
@@ -106,6 +117,12 @@ sleep 0.6
 ANIMTEST="$bin/animtest" "$bin/animbench" "$out" "$scenario"
 wait "$ff" || true
 cleanup; trap - EXIT
+# A run that recorded something else than the animation is not measured, and the session stops here rather than
+# record more of the same: a prompt nobody is there to answer stays up. See valid.py.
+now="$(stat -f %z "$HOME/Library/Logs/scuttle.log" 2>/dev/null || echo 0)"
+[[ "$now" -lt "$said_from" ]] && said_from=0
+tail -c "+$((said_from + 1))" "$HOME/Library/Logs/scuttle.log" > "$out/scuttle-said.log" 2>/dev/null || true
+python3 "$here/valid.py" "$out" || exit 76
 # NO_ANALYZE=1 leaves the measuring to the caller, as anim.sh does with each animation's own analyzer.
 if [[ -z "${NO_ANALYZE:-}" ]]; then
   python3 "$here/analyze.py" "$out"

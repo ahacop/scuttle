@@ -29,6 +29,7 @@ func runHelp() -> Int32 {
         ("app", "Run the app in the foreground, logging to the terminal."),
         ("recover", "Ask the running app to restore windows a crashed session left tiled."),
         ("debug events|windows", "Print the live window event stream, or the current windows, for bug reports."),
+        ("debug screen-recording", "Take one picture of the screen and say whether macOS allowed it, so that it asks now."),
         ("doctor [--config <path>]", "Check the config and the macOS settings scuttle depends on. Exit 1 on errors."),
         ("version, -v, --version", "Print the version and build number."),
     ]

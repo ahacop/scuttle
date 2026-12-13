@@ -23,8 +23,11 @@ first one, and hold `caffeinate -d` from the start of an unattended session.
    `sample scuttle 12 -file out.txt` during a run. Subagents asked for ideas each read one area of the code and
    record nothing.
 4. **One change**, small enough that a gain or a loss can be put down to it. Bundle it.
-5. **Compare** with `scripts/anim/ab.sh <out> <runs> base=build/ab/base/scuttle.app head=build/scuttle.app`, under
-   every condition, and report each measure against the baseline. Look at the frames with `sheet.py`.
+5. **Compare** with `ANIMATION=<name> scripts/anim/ab.sh <out> <runs> base=build/ab/base/scuttle.app
+   head=build/scuttle.app`, under every condition, and report each measure against the baseline. `ANIMATION` is the
+   behaviour the change touches (`scripts/anim/animations.py` lists them), so a round records only that; before
+   keeping a change, run `glide` and `more` too, since it must be no worse on any command. Look at `report.html`
+   in the out directory: the edges' paths drawn over each other and the frames, build under build.
 6. Keep the change or drop it, and go back to 3. Stop when a round gains no more than the runs vary, or when the
    gain no longer pays for the code it adds. Then say what was tried and dropped, not only what was kept.
 
@@ -39,4 +42,5 @@ first one, and hold `caffeinate -d` from the start of an unattended session.
   command.
 - One recording at a time, and nothing else working meanwhile: no build, no tests, no second recording.
 - A difference within the range of the runs is not a result. Record more runs or drop the change.
+- A measure that reads `-` or `not measured` was not taken. It is not a pass: record the run again.
 - After a refactor of anything the animations run through, `just anim-check` must pass.

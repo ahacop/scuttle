@@ -3,8 +3,8 @@
 # from release to release. history.py reads what it leaves.
 # Usage: scripts/anim/history.sh <out dir> <rounds> <tag>...
 #   scripts/anim/history.sh build/anim-history/today 3 v0.12 v0.13 v0.23
-# A round is every animation with every release, the releases alternating within an animation so that whatever else
-# the Mac does falls on all of them alike. A run that is already there is kept, so a session that stopped can go on.
+# A round is every animation with every release, the releases alternating within an animation, in an order reversed
+# every other round, so that whatever else the Mac does falls on all of them alike. A run that is already there is kept, so a session that stopped can go on.
 # Each release is downloaded once into build/anim-baseline/<tag>. They all run with the default config and the
 # harness's settings (config.py), not yours: an older release doesn't know every key of a newer config.
 # Takes over the screen for about half a minute a run, on workspaces 3, 4 and 5, which must be empty; don't touch the
@@ -38,19 +38,16 @@ trap restore EXIT
 : > "$out/base.toml"
 export ANIM_BASE_CONFIG="$out/base.toml" ANIM_BIN="$out/bin" NO_ANALYZE=1
 for round in $(seq "$rounds"); do
-  for animation in $animations; do
-    unset FULLSCREEN OTHER; set=""
-    case "$animation" in
-      glide)      scenario=scenario.txt ;;
-      more)       scenario=scenario-more.txt ;;
-      swap)       scenario=scenario-swap.txt ;;
-      fullscreen) scenario=scenario-fullscreen.txt ; export FULLSCREEN=1 ;;
-      slide)      scenario=scenario-slide.txt ;      set="animations.workspace-switch=slide" ;;
-      slide-windows) scenario=scenario-slide.txt ;   set="animations.workspace-switch=slide" ; export OTHER=4 ;;
-      slide-more) scenario=scenario-slide-more.txt ; set="animations.workspace-switch=slide" ; export OTHER=4 ;;
-      *) echo "unknown animation '$animation'" >&2; exit 2 ;;
-    esac
-    for tag in "$@"; do
+  for name in $animations; do
+    eval "$(python3 "$here/animations.py" shell "$name")"
+    set="$animation_config"
+    # The releases in turn, the other way round every other round.
+    tags=("$@")
+    if (( round % 2 == 0 )); then
+      tags=()
+      for tag in "$@"; do tags=("$tag" ${tags[@]+"${tags[@]}"}); done
+    fi
+    for tag in "${tags[@]}"; do
       dir="$out/$animation/$tag-$round"
       [[ -f "$dir/done" ]] && continue
       if ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; then
@@ -58,7 +55,7 @@ for round in $(seq "$rounds"); do
       fi
       echo "==> $(date +%H:%M:%S) round $round of $rounds: $animation, $tag"
       mkdir -p "$out/$animation"
-      if APP="$root/build/anim-baseline/$tag/scuttle.app" CONFIG_SET="$set" "$here/run.sh" "$dir" "$here/$scenario" \
+      if APP="$root/build/anim-baseline/$tag/scuttle.app" CONFIG_SET="$set" ANIM_ANALYZER="$analyzer" "$here/run.sh" "$dir" "$scenario" \
           >"$out/$animation/log-$tag-$round.txt" 2>&1; then
         touch "$dir/done"
       else

@@ -1,0 +1,33 @@
+# `resize width` and `balance-sizes` alone. Steps of 50 points, as the default keys make them, are over
+# `SCUTTLE_SNAP_RESIZE_WITHIN`, so the size glides with `resize = 'glide'`; three quickly are a key held. Starts as
+# scenario.txt does: three half-width columns A B C, A focused.
+sleep 0.5
+resize width +50
+sleep 0.9
+resize width -50
+sleep 0.9
+resize width +50
+sleep 0.9
+resize width -50
+sleep 0.9
+resize width +50
+sleep 0.08
+resize width +50
+sleep 0.08
+resize width +50
+sleep 0.9
+resize width -50
+sleep 0.08
+resize width -50
+sleep 0.08
+resize width -50
+sleep 0.9
+# A larger step, then every column back to the default width at once.
+resize width +300
+sleep 0.9
+balance-sizes
+sleep 0.9
+resize width -300
+sleep 0.9
+balance-sizes
+sleep 0.9

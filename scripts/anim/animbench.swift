@@ -15,6 +15,11 @@
 //   activate <label>                         has that window's app activate itself, as Cmd-Tab or a Dock click
 //                                            does, wherever its window is: on another workspace or in macOS full
 //                                            screen on a Space of its own
+// Also writes intruders.csv (`id,owner,name,layer,x,y,width,height,first,last,at_start`): every window that was on
+// screen during the run and is neither a test window, scuttle's nor the desktop's own (the menu bar, the Dock).
+// The workspaces a run uses are empty, so such a window is something that came up over the recording: a
+// permission prompt, an alert, another app's window. valid.py reads it and refuses to count the run.
+// ANIM_IGNORE_WINDOWS=<owner>,<owner> names apps whose windows are let be.
 import AppKit
 
 let args = CommandLine.arguments
@@ -86,6 +91,24 @@ if let screen = NSScreen.main {
     try? meta.write(to: outDir.appending(path: "screen.json"), atomically: true, encoding: .utf8)
 }
 
+/// A window over the recording that is none of the run's own. Small ones are menu bar items and the like.
+struct Intruder { var owner: String, name: String, layer: Int, bounds: CGRect, first: Double, last: Double, atStart: Bool }
+var intruders: [CGWindowID: Intruder] = [:]
+let ours: Set<String> = Set(["animtest", "animbench", "scuttle", "Dock", "Window Server"]
+    + (ProcessInfo.processInfo.environment["ANIM_IGNORE_WINDOWS"] ?? "").split(separator: ",").map(String.init))
+func intruder(_ w: [String: Any]) -> (CGWindowID, Intruder)? {
+    guard let id = w[kCGWindowNumber as String] as? CGWindowID, let layer = w[kCGWindowLayer as String] as? Int, layer >= 0,
+          let owner = w[kCGWindowOwnerName as String] as? String, !ours.contains(owner),
+          let b = w[kCGWindowBounds as String] as? [String: Double], b["Width"]! >= 200, b["Height"]! >= 80,
+          (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 else { return nil }
+    let t = CACurrentMediaTime()
+    return (id, Intruder(owner: owner, name: w[kCGWindowName as String] as? String ?? "", layer: layer,
+                         bounds: CGRect(x: b["X"]!, y: b["Y"]!, width: b["Width"]!, height: b["Height"]!), first: t, last: t, atStart: false))
+}
+for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
+    if let (id, found) = intruder(w) { var found = found; found.atStart = true; intruders[id] = found }
+}
+
 var trace = "time,label,x,y,width,height,id\n"
 var events = "time,command,reply\n"
 let lock = NSLock()
@@ -99,6 +122,10 @@ let sampler = Thread {
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         var rows = ""
         for w in info {
+            if let (id, found) = intruder(w) {
+                lock.withLock { if intruders[id] == nil { intruders[id] = found } else { intruders[id]!.last = t } }
+                continue
+            }
             guard let id = w[kCGWindowNumber as String] as? CGWindowID,
                   let b = w[kCGWindowBounds as String] as? [String: Double] else { continue }
             guard let label = known[id] ?? ((w[kCGWindowOwnerName as String] as? String) == "scuttle" ? "border" : nil) else { continue }
@@ -200,4 +227,10 @@ opened.forEach { $0.terminate() }
 try! FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 try! trace.write(to: outDir.appending(path: "trace.csv"), atomically: true, encoding: .utf8)
 try! events.write(to: outDir.appending(path: "events.csv"), atomically: true, encoding: .utf8)
+var found = "id,owner,name,layer,x,y,width,height,first,last,at_start\n"
+for (id, w) in intruders.sorted(by: { $0.value.first < $1.value.first }) {
+    let clean = { (text: String) in text.replacingOccurrences(of: ",", with: ";").replacingOccurrences(of: "\n", with: " ") }
+    found += "\(id),\(clean(w.owner)),\(clean(w.name)),\(w.layer),\(w.bounds.minX),\(w.bounds.minY),\(w.bounds.width),\(w.bounds.height),\(w.first),\(w.last),\(w.atStart)\n"
+}
+try! found.write(to: outDir.appending(path: "intruders.csv"), atomically: true, encoding: .utf8)
 print("\(windows.count) windows, \(scenario.count) steps -> \(outDir.path)")

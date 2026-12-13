@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import analyze  # noqa: E402
+import valid  # noqa: E402
 
 W, H = 96, 54
 CHANGED = 0.004  # the share of the screen that must differ for a frame to count as changed: more than a clock's digit
@@ -58,8 +59,9 @@ def measure(frames, first, readings, fps=60):
 
 def main():
     run = Path(sys.argv[1])
+    valid.refuse(run)
     events, trace, _, _ = analyze.load(run)
-    video = analyze.recording(run, trace, sorted(trace))
+    video = analyze.recording(run, trace, sorted(trace), others=("F",))
     if not video:
         sys.exit("no recording to read, or it could not be matched to the trace")
     frames = frames_of(run)

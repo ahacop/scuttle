@@ -6,7 +6,18 @@ than the base's by more than both a share of the base and a fixed amount: runs v
 busy Mac, and a measure near zero (torn frames) would otherwise fail on one frame. Some things must not happen at
 all, whatever the base does (`ABSOLUTE`): a border piece in the corner of the screen is a bug, not a number.
 
-Usage: check.py --base <run dir>... --head <run dir>... [--json]
+A run's totals hide a change that helps one command and hurts another, so each command is compared too
+(`COMMAND_LIMITS`). One command in one run is a few frames, so a command fails only when the head's median is worse
+by more than its limit and no run of the head's was as good as any of the base's, with five runs or more of each:
+three runs of one build against three more of it come out that way once in twenty, and a check asks it of some
+five hundred commands and measures, where five runs do once in two hundred and fifty. With fewer runs such a command
+is shown as `worse in every run` and does not fail.
+
+A measure the head's recording could not be read for fails as `not measured`: it is not known to be no worse. One
+the base has none of (a release whose borders the recording can't be read by) is only shown.
+
+Usage: check.py --base <run dir>... --head <run dir>... [--shown <measure>,...] [--json]
+--shown lists measures that are printed and fail nothing, for a scenario they were not written for.
 """
 import json
 import statistics
@@ -15,6 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from analyze import analyze, summary  # noqa: E402
+import valid  # noqa: E402
+from concurrent.futures import ProcessPoolExecutor  # noqa: E402
 
 # measure: (higher is better, share of the base, fixed amount, format). With no share, a measure is only shown:
 # bfar counts frames off by more than 4 points, so a border trailing by 5 points on every frame scores worse than
@@ -37,7 +50,24 @@ LIMITS = {
     "pbord": (False, 0.25, 4, "{:.1f}"),
     "pbjit": (False, 0.25, 3, "{:.1f}"),
     "pbhid": (False, 0.5, 6, "{:.0f}"),
+    # How soon and for how long: a frame of latency is 17 ms. Stalls never made up for, and frames nothing moved on.
+    "plat": (False, 0.25, 17, "{:.0f}"),
+    "pdur": (False, 0.15, 25, "{:.0f}"),
+    "pslip": (False, 0.5, 4, "{:.0f}"),
+    "pfreeze": (False, 0.5, 4, "{:.0f}"),
 }
+
+# For one command: measure: (share of the base, fixed amount). See the rule above.
+COMMAND_LIMITS = {
+    "pjit": (0.3, 1.5),
+    "pstall": (0.5, 3),
+    "pslip": (0.5, 2),
+    "pfreeze": (0.5, 2),
+    "ptorn": (0.5, 2),
+    "plat": (0.25, 17),
+    "pdur": (0.15, 25),
+}
+COMMAND_RUNS = 5  # of each build, before a command can fail
 
 # What must not happen at all, however the base build does: the most the head build may show of each.
 ABSOLUTE = {
@@ -50,32 +80,80 @@ ABSOLUTE = {
 RECORDED_BORDERS = {"pbord", "pbjit", "pbhid"}
 
 
+def median(values):
+    """The median, or None if any run has no value: two runs of three are not the three."""
+    values = list(values)
+    return None if not values or any(v is None for v in values) else statistics.median(values)
+
+
 def medians(runs):
-    summaries = [summary(analyze(Path(r))) for r in runs]
-    result = {k: statistics.median(s[k] for s in summaries) for k in list(LIMITS) + list(ABSOLUTE)}
+    """`runs`: run directories, or the rows analyze.py made of each."""
+    summaries = [summary(r if isinstance(r, list) else analyze(Path(r))) for r in runs]
+    result = {k: median(s[k] for s in summaries) for k in list(LIMITS) + list(ABSOLUTE)}
     result["pborders"] = all(s["pborders"] for s in summaries)
     result["pixels"] = all(s["pixels"] for s in summaries)
     return result
 
 
-def check(base, head):
-    """Each measure's base and head medians, how far worse the head may be, and whether it is."""
+def check(base, head, shown=()):
+    """Each measure's base and head medians, how far worse the head may be, and whether it is. The measures named
+    in `shown` are listed and fail nothing."""
     rows = []
     for k, (higher, share, fixed, fmt) in LIMITS.items():
         if k not in base or k not in head:
             continue
+        if head[k] is None:
+            rows.append(dict(measure=k, base=base[k], head=None, allowed=None, failed=True, fmt=fmt))
+            continue
+        if base[k] is None:
+            rows.append(dict(measure=k, base=None, head=head[k], allowed=None, failed=False, fmt=fmt))
+            continue
         allowed = None if share is None else max(abs(base[k]) * share, fixed)
-        # Nothing to hold the head to where the base's recording could not be read.
-        if (k.startswith("p") and not (base.get("pixels", True) and head.get("pixels", True))) or \
-                (k in RECORDED_BORDERS and not (base.get("pborders", True) and head.get("pborders", True))):
+        # Nothing to hold the head to where the base's recording shows no borders to read.
+        if k in RECORDED_BORDERS and not (base.get("pborders", True) and head.get("pborders", True)):
             allowed = None
         worse = base[k] - head[k] if higher else head[k] - base[k]
         rows.append(dict(measure=k, base=base[k], head=head[k], allowed=allowed,
                          failed=allowed is not None and worse > allowed, fmt=fmt))
     for k, (most, _) in ABSOLUTE.items():
         if k in head:
-            rows.append(dict(measure=k, base=base.get(k, 0), head=head[k], allowed=None, most=most, failed=head[k] > most, fmt="{:.0f}"))
+            missing = head[k] is None
+            rows.append(dict(measure=k, base=base.get(k, 0), head=head[k], allowed=None, most=most,
+                             failed=missing or head[k] > most, fmt="{:.0f}"))
+    for r in rows:
+        if r["measure"] in shown:
+            r.update(failed=False, allowed=None)
+            r.pop("most", None)
     return rows
+
+
+def check_commands(base_runs, head_runs):
+    """`base_runs`, `head_runs`: analyze.py's rows of each run. A row for every command and measure where the
+    head's median is over its limit: `failed` if no run of the head's was as good as any of the base's either."""
+    found = []
+    by_command = {}
+    for side, runs in (("base", base_runs), ("head", head_runs)):
+        for rows in runs:
+            for n, row in enumerate(rows):
+                by_command.setdefault((n, row["command"]), dict(base=[], head=[]))[side].append(row)
+    for (n, command), sides in sorted(by_command.items()):
+        if not sides["base"] or not sides["head"]:
+            continue
+        for k, (share, fixed) in COMMAND_LIMITS.items():
+            # A run in which the command moved nothing on screen has no latency or duration to compare.
+            base, head = ([r[k] for r in sides[side] if r.get(k) is not None] for side in ("base", "head"))
+            if not base or not head:
+                continue
+            b, h = statistics.median(base), statistics.median(head)
+            allowed = max(abs(b) * share, fixed)
+            if h - b <= allowed:
+                continue
+            # With fewer than three runs of each, nothing is every run.
+            clear = min(head) > max(base) and min(len(base), len(head)) >= 3
+            found.append(dict(n=n, command=command, measure=k, base=b, head=h, allowed=allowed,
+                              base_range=(min(base), max(base)), head_range=(min(head), max(head)), clear=clear,
+                              failed=clear and min(len(base), len(head)) >= COMMAND_RUNS))
+    return found
 
 
 def split(argv):
@@ -83,7 +161,10 @@ def split(argv):
     for a in argv:
         if a in groups:
             current = a
-        elif not a.startswith("--") and current:
+        elif a.startswith("--"):
+            # Another option, such as --shown, and what follows it are not run directories.
+            current = None
+        elif current:
             groups[current].append(a)
     return groups["--base"], groups["--head"]
 
@@ -92,18 +173,32 @@ def main():
     base_runs, head_runs = split(sys.argv[1:])
     if not base_runs or not head_runs:
         sys.exit(__doc__)
-    rows = check(medians(base_runs), medians(head_runs))
+    for r in base_runs + head_runs:
+        valid.refuse(r)
+    with ProcessPoolExecutor(6) as pool:
+        analyzed = list(pool.map(analyze, [Path(r) for r in base_runs + head_runs]))
+    base_rows, head_rows = analyzed[:len(base_runs)], analyzed[len(base_runs):]
+    shown = sys.argv[sys.argv.index("--shown") + 1].split(",") if "--shown" in sys.argv else ()
+    rows = check(medians(base_rows), medians(head_rows), shown)
+    commands = check_commands(base_rows, head_rows)
     if "--json" in sys.argv:
-        print(json.dumps([{k: v for k, v in r.items() if k != "fmt"} for r in rows], indent=1))
+        print(json.dumps(dict(measures=[{k: v for k, v in r.items() if k != "fmt"} for r in rows], commands=commands), indent=1))
     else:
         print(f"{len(base_runs)} base runs, {len(head_runs)} head runs, medians")
         print(f"  {'':10} {'base':>8} {'head':>8} {'may be worse by':>16}")
         for r in rows:
-            f = r["fmt"].format
-            limit = f"(at most {r['most']})" if "most" in r else "(shown only)" if r["allowed"] is None else f(r["allowed"])
+            f = lambda v, r=r: "-" if v is None else r["fmt"].format(v)  # noqa: E731
+            limit = "(not measured)" if r["head"] is None else f"(at most {r['most']})" if "most" in r \
+                else "(shown only)" if r["allowed"] is None else f(r["allowed"])
             print(f"  {r['measure']:10} {f(r['base']):>8} {f(r['head']):>8} {limit:>16}"
-                  f"{'   WORSE' if r['failed'] else ''}")
-    failed = [r["measure"] for r in rows if r["failed"]]
+                  f"{'   NOT MEASURED' if r['head'] is None else '   WORSE' if r['failed'] else ''}")
+        if commands:
+            print("  by command, where the head's median is over its limit (lowest–highest of the runs):")
+            for c in commands:
+                print(f"  {c['n']:>3} {c['command'][:26]:26} {c['measure']:8} {c['base']:6.1f} ({c['base_range'][0]:.0f}–{c['base_range'][1]:.0f})"
+                      f" -> {c['head']:6.1f} ({c['head_range'][0]:.0f}–{c['head_range'][1]:.0f})"
+                      f"{'   WORSE' if c['failed'] else '   worse in every run' if c['clear'] else ''}")
+    failed = [r["measure"] for r in rows if r["failed"]] + [f"{c['measure']} of {c['command']}" for c in commands if c["failed"]]
     if failed:
         print(f"FAIL: worse {', '.join(failed)}")
         sys.exit(1)

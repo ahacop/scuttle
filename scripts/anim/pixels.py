@@ -329,8 +329,9 @@ def measure(data, first, last):
     return dict(pjit=mean(jitter), pstall=stalls, ptorn=len(torn), pgap=gap,
                 pjitm=mean(kinds[0]["jitter"]), pstallm=kinds[0]["stalls"], pjits=mean(kinds[1]["jitter"]), pstalls=kinds[1]["stalls"],
                 pslip=slips, pfreeze=sum(1 for n, c in zip(under_way, changed) if n and not c),
-                plat=first_change * 1000 / FPS if first_change is not None else 0,
-                pdur=(last_change + 1) * 1000 / FPS if last_change is not None else 0,
+                # None where nothing moved: there is no latency to speak of, and 0 would be the best there is.
+                plat=first_change * 1000 / FPS if first_change is not None else None,
+                pdur=(last_change + 1) * 1000 / FPS if last_change is not None else None,
                 pbord=sum(errors) / len(errors) if errors else 0, pbmax=max(errors, default=0),
                 pbjit=sum(swings) / len(swings) if swings else 0, pbhid=hidden,
                 pstray=sum(1 for f in frames if f["stray"] >= 6), pborders=any(f["b"] for f in frames))

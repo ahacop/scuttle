@@ -1,5 +1,6 @@
 """The animation measures of scripts/anim on made-up traces, and check.py's pass/fail rule."""
 import csv
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -7,8 +8,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "anim"))
 import pixels  # noqa: E402
-from analyze import analyze  # noqa: E402
-from check import ABSOLUTE, LIMITS, check  # noqa: E402
+import animations  # noqa: E402
+import manifest  # noqa: E402
+import measures  # noqa: E402
+import table  # noqa: E402
+import valid  # noqa: E402
+from analyze import analyze, summary  # noqa: E402
+from check import ABSOLUTE, LIMITS, check, check_commands, median  # noqa: E402
 import slide  # noqa: E402
 import switch  # noqa: E402
 
@@ -211,7 +217,8 @@ class PixelTests(unittest.TestCase):
 
 class CheckTests(unittest.TestCase):
     base = dict(torn=10, stalls=85, reversals=1, hz=55, ms=220, stale=0.15, border=63, bfar=0.35, bjit=20, missing=4,
-                pjit=6, pstall=20, ptorn=10, pbord=30, pbjit=15, pbhid=4, stray=0, unsettled=0, orphans=0, pstray=0)
+                pjit=6, pstall=20, ptorn=10, pbord=30, pbjit=15, pbhid=4, plat=30, pdur=250, pslip=6, pfreeze=2,
+                stray=0, unsettled=0, orphans=0, pstray=0)
 
     def failed(self, **head):
         return {r["measure"] for r in check(self.base, {**self.base, **head}) if r["failed"]}
@@ -393,6 +400,147 @@ class SlideTests(unittest.TestCase):
         ticked = bytearray(self.bar())
         ticked[400:420] = bytes(20)
         self.assertEqual(slide.sideways(bytes(ticked), self.bar()), 0)
+
+
+class MissingTests(unittest.TestCase):
+    """A measure that could not be taken is missing all the way to the verdict, never 0."""
+
+    def rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_run(Path(d))
+            return analyze(Path(d))
+
+    def test_a_run_without_a_recording_has_no_on_screen_measures(self):
+        row = self.rows()[0]
+        self.assertFalse(row["pixels"])
+        self.assertIsNone(row["pstall"])
+        self.assertIsNone(summary(self.rows())["pjit"])
+        self.assertEqual(summary(self.rows())["stalls"], 0)
+
+    def test_a_measure_the_head_has_none_of_fails(self):
+        failed = {r["measure"] for r in check(CheckTests.base, {**CheckTests.base, "pjit": None, "pstray": None}) if r["failed"]}
+        self.assertEqual(failed, {"pjit", "pstray"})
+
+    def test_a_measure_the_base_has_none_of_is_only_shown(self):
+        self.assertEqual([r for r in check({**CheckTests.base, "pjit": None}, CheckTests.base) if r["failed"]], [])
+
+    def test_a_median_is_of_every_run_or_none(self):
+        self.assertIsNone(median([1, None, 3]))
+        self.assertEqual(median([1, 2, 30]), 2)
+
+    def test_a_missing_run_is_left_out_of_a_mean_and_counted(self):
+        self.assertEqual(measures.spread([2, None, 4]), (3, 2, 4, 2))
+        self.assertIsNone(measures.spread([None, None]))
+        self.assertEqual(table.cell([2, None, 4], None, 3)[0], "3.0 2-4 2/3")
+        self.assertEqual(table.cell([None], None, 1)[0], "-")
+
+    def test_nothing_moving_on_screen_has_no_latency(self):
+        frames = [dict(w={"A": [100, 700]}, b=[], stray=0) for _ in range(30)]
+        shown = pixels.measure(dict(frames=frames, width=2000), 0, 30)
+        self.assertIsNone(shown["plat"])
+        self.assertIsNone(shown["pdur"])
+
+
+class CommandTests(unittest.TestCase):
+    """check.py's rule for one command: over its limit, and no run of the head's as good as any of the base's."""
+
+    def runs(self, *stalls):
+        return [[dict(command="move left", pstall=s, pjit=1.0, pslip=0, pfreeze=0, ptorn=0, plat=33.0, pdur=250.0)] for s in stalls]
+
+    def test_worse_in_every_one_of_five_runs_fails(self):
+        found = check_commands(self.runs(1, 2, 1, 2, 1), self.runs(9, 8, 9, 10, 9))
+        self.assertEqual([(c["measure"], c["failed"]) for c in found], [("pstall", True)])
+
+    def test_worse_in_every_one_of_three_runs_is_shown_and_does_not_fail(self):
+        found = check_commands(self.runs(1, 2, 1), self.runs(9, 8, 9))
+        self.assertEqual([(c["measure"], c["clear"], c["failed"]) for c in found], [("pstall", True, False)])
+
+    def test_a_worse_median_with_a_run_as_good_as_the_base_does_not_fail(self):
+        found = check_commands(self.runs(1, 2, 1, 2, 1), self.runs(9, 8, 2, 10, 9))
+        self.assertEqual([(c["clear"], c["failed"]) for c in found], [(False, False)])
+
+    def test_one_run_of_each_is_never_every_run(self):
+        self.assertEqual([c["clear"] for c in check_commands(self.runs(1), self.runs(9))], [False])
+
+    def test_within_the_limit_is_not_listed(self):
+        self.assertEqual(check_commands(self.runs(1, 2, 1, 2, 1), self.runs(3, 4, 3, 4, 3)), [])
+
+    def test_a_run_in_which_the_command_moved_nothing_is_left_out(self):
+        base = self.runs(1, 1, 1)
+        base[0][0]["pdur"] = None
+        self.assertEqual(check_commands(base, self.runs(1, 1, 1)), [])
+
+
+class RegistryTests(unittest.TestCase):
+    def test_every_animation_has_its_scenario_and_its_analyzer(self):
+        anim = Path(animations.__file__).parent
+        for name in animations.ANIMATIONS:
+            found = animations.find(name)
+            self.assertTrue(Path(found["scenario"]).is_file(), name)
+            self.assertTrue((anim / found["analyzer"]).is_file(), name)
+
+    def test_a_scenario_file_is_an_animation_measured_as_a_glide(self):
+        path = Path(animations.__file__).parent / "scenario-swap.txt"
+        self.assertEqual(animations.find(str(path))["analyzer"], "analyze.py")
+
+    def test_a_run_without_a_manifest_is_told_by_its_commands(self):
+        with tempfile.TemporaryDirectory() as d:
+            for commands, analyzer in ((["focus right", "activate F"], "switch.py"), (["workspace 4"], "slide.py"),
+                                       (["move-window-to-workspace 4 --follow"], "slide.py"),
+                                       (["move left", "move-window-to-workspace 4"], "analyze.py")):
+                (Path(d) / "events.csv").write_text("time,command,reply\n" + "".join(f"1.0,{c},ok\n" for c in commands))
+                self.assertEqual(measures.analyzer_of(Path(d)), analyzer)
+            (Path(d) / "manifest.json").write_text('{"analyzer": "switch.py"}')
+            self.assertEqual(measures.analyzer_of(Path(d)), "switch.py")
+
+    def test_the_workspaces_a_scenario_names_must_be_empty_too(self):
+        anim = Path(animations.__file__).parent
+        self.assertEqual(manifest.workspaces_of(anim / "scenario-slide-more.txt"), {"3", "4", "5"})
+        self.assertEqual(manifest.workspaces_of(anim / "scenario.txt"), set())
+
+
+class ValidTests(unittest.TestCase):
+    """valid.py: a run with something else on screen than the animation is not counted."""
+
+    def run_with(self, intruders=(), said="", video=True):
+        d = Path(tempfile.mkdtemp())
+        write_run(d)
+        with open(d / "intruders.csv", "w") as f:
+            f.write("id,owner,name,layer,x,y,width,height,first,last,at_start\n")
+            for owner, first, last, at_start in intruders:
+                f.write(f"7,{owner},,8,100,100,420,180,{first},{last},{'true' if at_start else 'false'}\n")
+        (d / "scuttle-said.log").write_text(said)
+        if video:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=60:d=1.2", str(d / "screen.mp4")], check=True)
+        return d
+
+    def test_a_clean_run_is_counted(self):
+        self.assertEqual(valid.problems(self.run_with()), [])
+
+    def test_a_prompt_that_came_up_during_the_run_is_not(self):
+        found = valid.problems(self.run_with([("universalAccessAuthWarn", 1.2, 1.9, False)]))
+        self.assertEqual(len(found), 1)
+        self.assertIn("universalAccessAuthWarn", found[0])
+
+    def test_a_prompt_left_up_from_the_run_before_is_not_either(self):
+        self.assertEqual(len(valid.problems(self.run_with([("UserNotificationCenter", 1.0, 1.0, True)]))), 1)
+
+    def test_a_window_gone_within_a_few_frames_is_let_be(self):
+        self.assertEqual(valid.problems(self.run_with([("Finder", 1.2, 1.3, False)])), [])
+
+    def test_scuttle_without_screen_recording_is_not_counted(self):
+        said = "10:00:00.000 slide: workspace-switch = 'slide' needs Screen Recording; switching instantly until scuttle has it and is reopened\n"
+        self.assertIn("scuttle has no Screen Recording grant", valid.problems(self.run_with(said=said))[0])
+
+    def test_a_run_without_a_recording_is_not_counted(self):
+        self.assertIn("no recording", valid.problems(self.run_with(video=False))[0])
+
+    def test_an_invalid_run_has_no_measures(self):
+        d = self.run_with()
+        (d / "invalid.txt").write_text("a window of SecurityAgent came up during the run for 9.0 s\n")
+        self.assertIsNone(measures.load(d))
+        with self.assertRaises(SystemExit):
+            valid.refuse(d)
 
 
 if __name__ == "__main__":

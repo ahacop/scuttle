@@ -90,6 +90,7 @@ These commands are only available on the command line:
 | `doctor [--config <path>]` | Check the config and the macOS settings scuttle needs, and check that no other tiling window manager is running. |
 | `recover` | Put back windows left tiled by a session that crashed. |
 | `debug events|windows` | Print window events or the list of windows, without the app. |
+| `debug screen-recording` | Take one picture of the screen and say whether macOS allowed it, without the app. Exit 1 if not. Opened as the bundle (`open -n -W scuttle.app --args debug screen-recording`), it makes macOS ask for Screen Recording now, not at the next slide. |
 | `version`, `-v`, `--version` | Print the version and build number. |
 
 The log is `~/Library/Logs/scuttle.log`. Attach it to bug reports.

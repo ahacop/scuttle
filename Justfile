@@ -39,15 +39,22 @@ docs:
     cd docs && jekyll serve --livereload --host 0.0.0.0
 
 # Record this build and the last release animating, alternating, and fail if this build is clearly worse.
-# Takes over the screen for a quarter of an hour. See scripts/anim/README.md.
+# Takes over the screen for about 25 minutes. See scripts/anim/README.md.
 anim-check runs="3":
     scripts/anim/check.sh {{runs}}
 
-# Record one animation with this build and measure it with its own analyzer: glide, more, swap, fullscreen, slide,
-# slide-windows or slide-more.
+# Record one animation with this build and measure it with its own analyzer: presets, retarget, resize, scroll,
+# swap, open, float, scuttle-fullscreen, drag, fullscreen, slide, slide-windows, or glide, more, slide-more for
+# several at once (scripts/anim/animations.py lists them).
 # About 15 to 30 seconds a run. See scripts/anim/README.md.
 anim animation runs="1":
     scripts/anim/anim.sh {{animation}} {{runs}}
+
+# Run while you are at the Mac, before leaving it to record on its own: the recorder and scuttle each take one
+# picture of the screen, so that macOS asks now for any Screen Recording approval it would otherwise ask for
+# mid-session. Not a recording: nothing moves. Prints READY when both may take the screen.
+anim-ready:
+    scripts/anim/ready.sh
 
 # Fuzz the debug build in the Tart VM: random actions, layout invariants checked after each. See scripts/fuzz.py.
 fuzz seed="1" steps="150": build

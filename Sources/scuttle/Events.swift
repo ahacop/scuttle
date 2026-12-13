@@ -9,8 +9,9 @@ func runDebug(_ args: [String]) -> Int32 {
     if args.count >= 2, let n = Int32(args[1]), let result = debugAction(args[0], n, args.dropFirst(2).compactMap(Double.init)) {
         return result
     }
+    if args == ["screen-recording"] { return ScreenCapture.check() }
     guard args == ["events"] || args == ["windows"] else {
-        fputs("usage: scuttle debug events|windows|ax-close <id>|ax-minimize <id>|ax-unminimize <id>|ax-frame <id> <x> <y> <w> <h>|hide-app <pid>|unhide-app <pid>\n", stderr)
+        fputs("usage: scuttle debug events|windows|screen-recording|ax-close <id>|ax-minimize <id>|ax-unminimize <id>|ax-frame <id> <x> <y> <w> <h>|hide-app <pid>|unhide-app <pid>\n", stderr)
         return 64
     }
     let model = WindowModel()

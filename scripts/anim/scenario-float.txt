@@ -1,0 +1,15 @@
+# `layout floating` and `layout tiling` alone: the focused column leaves the strip, where its neighbours close the
+# gap, and comes back, where they make room. Starts as scenario.txt does: three half-width columns A B C, A focused.
+sleep 0.5
+layout floating
+sleep 0.9
+layout tiling
+sleep 0.9
+layout floating
+sleep 0.9
+layout tiling
+sleep 0.9
+layout floating
+sleep 0.9
+layout tiling
+sleep 0.9

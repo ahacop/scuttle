@@ -1,0 +1,16 @@
+# scuttle's own `fullscreen` alone, on and off: the focused window grows over the workspace and goes back to its
+# column. Not macOS's native full screen, which scenario-fullscreen.txt switches to. Starts as scenario.txt does:
+# three half-width columns A B C, A focused.
+sleep 0.5
+fullscreen
+sleep 0.9
+fullscreen
+sleep 0.9
+fullscreen
+sleep 0.9
+fullscreen
+sleep 0.9
+fullscreen
+sleep 0.9
+fullscreen
+sleep 0.9
