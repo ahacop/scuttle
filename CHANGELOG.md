@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Window sizes are animated by default: `[animations] resize` is now `'glide'` unless you set it. A window changing width grows or shrinks as it moves, instead of taking its new size at once. Set `resize = 'instant'` for how it was, which is smoother with apps that are slow to redraw.
+- With `resize = 'glide'`, the edge between two neighbouring windows no longer shakes while they change size. In about four changes in ten, the two windows took their new sizes on alternate frames instead of together. scuttle now moves them a little later in each frame, where they keep up with each other.
+- `scuttle debug screen-recording` says whether scuttle can record the screen, and has macOS ask for the permission if it can't.
+
 ## 0.24
 
 - A new app icon: the crab is redrawn, with its own versions for the dark, clear and tinted appearances.
