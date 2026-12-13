@@ -80,7 +80,7 @@ extension Config {
     [animations]
     enabled = true                  # window moves are animated; off while Reduce Motion is on
     duration-ms = 200               # about how long a move lasts
-    resize = 'instant'              # instant: only positions are animated | glide: sizes are animated too
+    resize = 'glide'                # glide: sizes are animated too | instant: only positions are animated
     workspace-switch = 'instant'    # instant | slide: workspaces slide vertically (needs Screen Recording)
     workspace-switch-duration-ms = 350  # how long that slide lasts
 

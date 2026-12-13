@@ -566,7 +566,7 @@ struct ConfigTests {
         #expect(!config.animations.enabled)
         #expect(config.animations.durationMs == 300)
         #expect(config.animations.resize == .glide)
-        #expect(Animations().resize == .instant, "sizes jump by default, only positions glide")
+        #expect(Animations().resize == .glide, "sizes glide with positions by default")
         #expect(!config.drag.placeholders)
         assertError("[drag]\nsplit-trigger = 'alt'\n", path: "drag.split-trigger", line: 2, contains: "unknown key")
         assertError("[animations]\nresize = 'slow'\n", path: "animations.resize", line: 2, contains: "'instant', 'glide'")

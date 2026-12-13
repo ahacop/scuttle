@@ -182,7 +182,7 @@
     if (column && to >= 0 && to < strips.length) move(column, to);
   }
 
-  // Width, as the app's commands change it. Sizes glide, as they do in the app with resize = 'glide'.
+  // Width, as the app's commands change it. Sizes glide, as they do in the app by default.
   function share(column) {
     return parseFloat(getComputedStyle(column).getPropertyValue("--share")) || 0.5;
   }

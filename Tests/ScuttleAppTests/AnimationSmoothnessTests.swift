@@ -181,12 +181,12 @@ struct AnimationSmoothnessTests {
 
     @Test func `Small resizes snap and steps write changes unless the environment says otherwise`() {
         let usual = AnimationTuning(environment: [:])
-        #expect(usual.stepDelay == 0 && !usual.alignsStart && usual.snapResizeWithin == 16 && usual.resizeLead == 0 && usual.stepsWriteChanges)
+        #expect(usual.stepDelay == nil && usual.delay(glides: true) == 0.008 && usual.delay(glides: false) == 0 && !usual.alignsStart && usual.snapResizeWithin == 16 && usual.resizeLead == 0 && usual.stepsWriteChanges)
         let set = AnimationTuning(environment: ["SCUTTLE_STEP_DELAY_MS": "8", "SCUTTLE_ALIGN_START": "1", "SCUTTLE_SNAP_RESIZE_WITHIN": "0",
                                                 "SCUTTLE_RESIZE_LEAD": "1", "SCUTTLE_STEP_WRITES": "all"])
-        #expect(set.stepDelay == 0.008 && set.alignsStart && set.snapResizeWithin == 0 && set.resizeLead == 1 && !set.stepsWriteChanges)
+        #expect(set.delay(glides: false) == 0.008 && set.alignsStart && set.snapResizeWithin == 0 && set.resizeLead == 1 && !set.stepsWriteChanges)
         let bare = AnimationTuning()
-        #expect(bare.snapResizeWithin == 0 && !bare.stepsWriteChanges)
+        #expect(bare.snapResizeWithin == 0 && !bare.stepsWriteChanges && bare.delay(glides: true) == 0)
     }
 
     /// A second command mid-flight, such as pressing the preset key twice quickly.

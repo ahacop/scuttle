@@ -453,7 +453,7 @@ public struct Swipe: Equatable {
 public enum ResizeAnimation: String, CaseIterable {
     /// The size is set once, at the start, and only the position glides: smooth in every app.
     case instant
-    /// The size glides with the position, one new size a frame: smooth only in apps that redraw that fast.
+    /// The size glides with the position, one new size a frame: smooth only in apps that redraw that fast. The default.
     case glide
 }
 
@@ -471,7 +471,7 @@ public struct Animations: Equatable {
     /// Roughly how long a window takes to reach its tile. 0 jumps, as with animations off.
     public var durationMs = 200
     public var workspaceSwitchDurationMs = 350
-    public var resize = ResizeAnimation.instant
+    public var resize = ResizeAnimation.glide
     public var workspaceSwitch = WorkspaceSwitchAnimation.instant
 
     public init() {}

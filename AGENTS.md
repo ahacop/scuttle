@@ -32,8 +32,8 @@ Check claims about features against this list and the docs, not against other ti
   Screen Recording), over `workspace-switch-duration-ms` (350), with the menu bar covered by a picture of itself
   meanwhile. A switch between a window in macOS native full screen and the workspace next to its Space
   slides, over about `duration-ms`. To or from any other workspace it is instant too.
-- Animation: `[animations] duration-ms` (200) and `resize` (`'instant'` by default: sizes snap, positions glide;
-  `'glide'`: sizes glide too, except changes of 16 points or less). Off with Reduce Motion.
+- Animation: `[animations] duration-ms` (200) and `resize` (`'glide'` by default: sizes glide with positions, except
+  changes of 16 points or less; `'instant'`: sizes snap, positions glide). Off with Reduce Motion.
 
 ## Working here
 

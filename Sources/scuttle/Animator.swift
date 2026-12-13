@@ -42,7 +42,7 @@ final class Animator: NSObject {
     private var watchdog: Timer?
     private var ease = Ease(duration: 0.2)
     /// Whether sizes go to their targets at once, only positions gliding. See `FrameAnimation.snapsSize`.
-    private var snapsSize = true
+    private var snapsSize = false
     /// Where windows came to rest the last time they were written unanimated, by the frame they were asked for.
     /// An app that snaps to a grid (Terminal) or keeps a minimum size never reaches its tile exactly, and
     /// must not be sent gliding towards it on every pass.
@@ -233,8 +233,10 @@ final class Animator: NSObject {
     @objc private func tick(_ link: CADisplayLink) {
         // A stalled clock (sleep, a busy thread) resumes where it was rather than leaping ahead.
         let late = CACurrentMediaTime() - link.timestamp
+        var delay = 0.0
         let dt = lock.withLock { () -> Double? in
             defer { lastTick = link.timestamp }
+            delay = tuning.delay(glides: !snapsSize)
             if link.duration > 0 { frameDuration = link.duration }
             // A link just started fires at once, wherever in the display's frame that is, and again at the start
             // of the next: two steps in less than a frame, which the display may show as one. With
@@ -244,8 +246,8 @@ final class Animator: NSObject {
             return min(lastTick.map { link.timestamp - $0 } ?? link.duration, 1.0 / 30)
         }
         guard let dt else { return }
-        if tuning.stepDelay > 0 {
-            let wait = link.timestamp + tuning.stepDelay - CACurrentMediaTime()
+        if delay > 0 {
+            let wait = link.timestamp + delay - CACurrentMediaTime()
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
         }
         phase = (CACurrentMediaTime() - link.timestamp) * 1000

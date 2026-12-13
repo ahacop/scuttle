@@ -236,10 +236,20 @@ a window-server call on a background queue was found holding the main thread for
 How steps are timed and written is set through the environment too, so one bundle can be recorded against itself
 (`Sources/scuttle/AnimationTuning.swift`). On by default, each with a way back to compare against:
 `SCUTTLE_SNAP_RESIZE_WITHIN` (a size changing by no more than that many points is taken at once; 16, and 0 glides
-every size) and `SCUTTLE_STEP_WRITES` (a step writes only the position or size that changed; `all` writes size,
-position, size to every resized window). Off by default, having shown no gain on screen: `SCUTTLE_STEP_DELAY_MS`
-(step that long into the frame; helps the shared profile, hurts the others), `SCUTTLE_ALIGN_START=1` (skip a
-display link's first tick when it comes mid-frame) and `SCUTTLE_RESIZE_LEAD` (frames ahead a gliding size is asked).
+every size), `SCUTTLE_STEP_WRITES` (a step writes only the position or size that changed; `all` writes size,
+position, size to every resized window) and `SCUTTLE_STEP_DELAY_MS` (step that long into the frame: unset, 8 with
+`resize = 'glide'` and 0 with `'instant'`; set, that many in both). Off by default, having shown no gain on
+screen: `SCUTTLE_ALIGN_START=1` (skip a display link's first tick when it comes mid-frame) and
+`SCUTTLE_RESIZE_LEAD` (frames ahead a gliding size is asked).
+
+The delay is there because a glide written at the start of the frame comes out one of two ways, at random: both
+of two neighbouring windows take a new size every frame, or they take them on alternate frames, 30 a second each,
+and the edge between them shakes (`pjit` of a `maximize-column` near 10 one way and 50 to 200 the other, with
+scuttle's own timings the same in both). Some four runs in ten came out the second way, which made medians of
+three runs swing by a factor of three within an hour. In turns, ten runs each of `glide` under `ideal:glide`: no
+delay `pjit` 14.7 (9 to 25), 4 ms 13.1, 8 ms 8.9 (6 to 10), 12 ms 9.2 with `plat` up from 37 to 51. Five runs each
+of 0 against 8 ms: `minimum` 32.0 to 11.0, `shared` 53.6 to 18.7, `grid` 25.1 to 15.1, `slow` 52.8 to 52.2, and
+`ideal:instant` 18.6 to 26.6, which is why `'instant'` has none.
 
 More switches, each back to how it was before, for comparing: `SCUTTLE_TRACK_DELAY` (how far into a frame the
 borders of moving windows are placed, as a share of it: 0.5, and 0 for the start of the frame),

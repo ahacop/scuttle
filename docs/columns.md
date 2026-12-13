@@ -78,9 +78,10 @@ is instant, as switches between workspaces are.
 
 Window moves are animated over `[animations] duration-ms`. Each new size
 requires a redraw of the window's contents, and in many apps that redraw takes
-longer than one frame. So by default (`resize = 'instant'`), a window is given its new size at once and only
-its position is animated. With `resize = 'glide'`, the size is animated too, unless it changes by 16 points or
-less: such a change is too small to see as a glide and would still cost a redraw every frame.
+longer than one frame. By default (`resize = 'glide'`) the size is animated along with the position, unless it
+changes by 16 points or less: such a change is too small to see as a glide and would still cost a redraw every
+frame. If an app you use stutters while its window changes size, set `resize = 'instant'`: a window is then
+given its new size at once and only its position is animated.
 
 ## Floating
 
