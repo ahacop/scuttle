@@ -74,6 +74,12 @@ WINDOW = 1.5     # seconds after the command in which the switch is looked for
 FLASH = 15       # the most the cover may go back, in percent of the full cover
 FW, FH = 192, 80  # the frames seam, pop and settle are read from: fine enough for a shadow or a border to show
 FINE = 30        # how far apart, summed over the three channels, two of their pixels are when they differ
+EARLY = 4        # frames before the command's own from which the screen is read: the same few frames the other way.
+                 # A slide that had begun by the frame its command was put in was read as a seam, its first eased
+                 # step being the screen "changing as the slide came up"
+GUARD = 8        # frames before the next command that are not read: the recording is matched to the trace to within
+                 # a few frames, and what the next command did showed up to four frames before where it was put. A
+                 # window it took away was then read as the slide's picture giving way to a screen without it
 MOVING = 5       # percent of the screen that changes on a frame of the slide itself
 STILL = 0.02     # percent of the screen below which a frame did not change: three pixels
 INTERRUPTS = 0.35  # seconds within which the next switch comes before this one could be over
@@ -115,7 +121,8 @@ def seams(fine, first, end, fps=60, moved=False):
     `moved`: a window is taken along, and the screen changes before the slide: the window goes, and the columns it
     left close up while the arriving workspace's picture is put together. The slide is then the last of what
     moved, read back from its end, and there is no `seam` to read."""
-    last = min(first + int(WINDOW * fps), end - 1, len(fine) - 1)
+    first = max(first - EARLY, 1)
+    last = min(first + int(WINDOW * fps), end - 1 - GUARD, len(fine) - 1)
     # steps[k]: how much frame k differs from the one before it.
     steps = {k: share(fine[k - 1], fine[k]) for k in range(first + 1, last + 1)}
     start = next((k for k in sorted(steps) if steps[k] > MOVING), None)

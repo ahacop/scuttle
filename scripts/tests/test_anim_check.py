@@ -365,6 +365,17 @@ class SlideTests(unittest.TestCase):
         self.assertGreater(row["pop"], slide.APPEARED)
         self.assertEqual(row["stall"], 0)
 
+    def test_a_command_put_a_few_frames_late_is_not_a_seam(self):
+        # The slide begins in frame 5; the recording, matched to the trace a few frames late, has the command there.
+        row = slide.seams(self.switch(), 5, 80)
+        self.assertEqual((row["seam"], row["pop"]), (0, 0))
+
+    def test_what_the_next_command_does_is_not_this_slides_pop(self):
+        # The next command, put in frame 70, takes the window away four frames before that.
+        frames = self.moving(False)[:66] + [self.wide((90, 90, 90))] * 10
+        row = slide.seams(frames, 2, 70, moved=True)
+        self.assertEqual(row["pop"], 0)
+
     def test_nothing_moving_has_no_measures(self):
         row = slide.seams([self.screen(0)] * 80, 2, 80)
         self.assertEqual((row["seam"], row["pop"], row["settle"]), (None, None, None))
