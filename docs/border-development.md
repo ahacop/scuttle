@@ -20,3 +20,6 @@ The preview and geometry tests do not verify WindowServer compositing. For that,
 compare actual app windows in a VM, recording the app commits, guest OS, display
 scale, configuration, screenshots and live window state. Include both border
 stacking orders, focus changes, movement and resizing during animations.
+
+Before changing how borders follow moving windows, read [what was tried](border-lag-experiments.md): seven
+designs recorded against the tracker, with their numbers and why each was dropped.
