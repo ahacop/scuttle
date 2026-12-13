@@ -69,7 +69,7 @@ compare() {
         echo "==> $animation, run $i of $runs: $side, $condition"
         APP="$app" PROFILE="${condition%%:*}" RESIZE="${condition#*:}" ANIM_ANALYZER="$analyzer" NO_ANALYZE=1 \
           ANIM_ORDER="round $i, $side of '$sides'" "$here/run.sh" "$dir" "$scenario" >"$dir_out/log-${dir##*/}.txt" 2>&1 \
-          || { cat "$dir_out/log-${dir##*/}.txt"; exit 1; }
+          || { code=$?; cat "$dir_out/log-${dir##*/}.txt"; exit "$code"; }
         sleep 1
       done
     done
@@ -97,6 +97,6 @@ unset ANIMATION
 # only the glides were checked.
 for animation in ${SLIDES-slide slide-windows slide-more}; do
   echo "== $animation"
-  HEAD_APP="$HEAD_APP" OUT="$out/$animation" "$here/anim.sh" "$animation" 1 || failed=1
+  HEAD_APP="$HEAD_APP" OUT="$out/$animation" "$here/anim.sh" "$animation" 1 || { [[ $? == 76 ]] && exit 76; failed=1; }
 done
 exit $failed

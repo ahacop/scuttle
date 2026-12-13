@@ -51,7 +51,7 @@ for i in $(seq "$runs"); do
   dir="$out/run-$i"
   echo "==> run $i of $runs"
   APP="$HEAD_APP" NO_ANALYZE=1 "$here/run.sh" "$dir" "$scenario" >"$out/log-run-$i.txt" 2>&1 \
-    || { cat "$out/log-run-$i.txt"; exit 1; }
+    || { code=$?; cat "$out/log-run-$i.txt"; exit "$code"; }
   python3 "$here/$analyzer" "$dir" || status=1
   sleep 1
 done

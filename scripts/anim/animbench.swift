@@ -96,11 +96,23 @@ struct Intruder { var owner: String, name: String, layer: Int, bounds: CGRect, f
 var intruders: [CGWindowID: Intruder] = [:]
 let ours: Set<String> = Set(["animtest", "animbench", "scuttle", "Dock", "Window Server"]
     + (ProcessInfo.processInfo.environment["ANIM_IGNORE_WINDOWS"] ?? "").split(separator: ",").map(String.init))
+/// The displays' frames. scuttle keeps the windows of columns scrolled away, and of other workspaces while it moves
+/// them, beyond the displays' edges, where macOS still lists them as on screen: only a window with a good part of
+/// it on a display is over the recording.
+let displays: [CGRect] = {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16), count: UInt32 = 0
+    CGGetActiveDisplayList(16, &ids, &count)
+    return ids.prefix(Int(count)).map(CGDisplayBounds)
+}()
+func visible(_ bounds: CGRect) -> Bool {
+    displays.contains { let part = $0.intersection(bounds); return part.width >= 100 && part.height >= 50 }
+}
 func intruder(_ w: [String: Any]) -> (CGWindowID, Intruder)? {
     guard let id = w[kCGWindowNumber as String] as? CGWindowID, let layer = w[kCGWindowLayer as String] as? Int, layer >= 0,
           let owner = w[kCGWindowOwnerName as String] as? String, !ours.contains(owner),
           let b = w[kCGWindowBounds as String] as? [String: Double], b["Width"]! >= 200, b["Height"]! >= 80,
-          (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 else { return nil }
+          (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+          visible(CGRect(x: b["X"]!, y: b["Y"]!, width: b["Width"]!, height: b["Height"]!)) else { return nil }
     let t = CACurrentMediaTime()
     return (id, Intruder(owner: owner, name: w[kCGWindowName as String] as? String ?? "", layer: layer,
                          bounds: CGRect(x: b["X"]!, y: b["Y"]!, width: b["Width"]!, height: b["Height"]!), first: t, last: t, atStart: false))

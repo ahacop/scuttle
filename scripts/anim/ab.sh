@@ -49,7 +49,7 @@ for i in $(seq "$runs"); do
       turn=$((turn + 1))
       echo "==> run $i of $runs: $name, $condition"
       APP="$(cd "$app" && pwd)" APP_ENV="$flags" PROFILE="${condition%%:*}" RESIZE="${condition#*:}" ANIM_ORDER="round $i, turn $turn" \
-        "$here/run.sh" "$dir" "$scenario" >"$out/log-${dir##*/}.txt" 2>&1 || { cat "$out/log-${dir##*/}.txt"; exit 1; }
+        "$here/run.sh" "$dir" "$scenario" >"$out/log-${dir##*/}.txt" 2>&1 || { code=$?; cat "$out/log-${dir##*/}.txt"; exit "$code"; }
       sleep 1
     done
   done
