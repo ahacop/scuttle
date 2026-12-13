@@ -43,6 +43,10 @@ docs:
 anim-check runs="3":
     scripts/anim/check.sh {{runs}}
 
+# What got better or worse between two recorded releases on this Mac, from their kept numbers: just anim-compare v0.24 v0.25
+anim-compare base head:
+    -python3 scripts/anim/check.py --store "benchmarks/$(python3 scripts/anim/store.py key)/{{base}}.json" "benchmarks/$(python3 scripts/anim/store.py key)/{{head}}.json"
+
 # Record one animation with this build and measure it with its own analyzer: presets, retarget, resize, scroll,
 # swap, open, float, scuttle-fullscreen, drag, fullscreen, slide, slide-windows, or glide, more, slide-more for
 # several at once (scripts/anim/animations.py lists them).

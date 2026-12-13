@@ -3,8 +3,8 @@
 # cask in ahacop/homebrew-tap. Usage: scripts/release.sh [X.Y]   (run again to retry a failed release)
 # Without a version it bumps the latest tag by 0.1. Preparing turns CHANGELOG.md's `## Unreleased` into
 # `## X.Y`, sets the manual's version and commits and pushes "Release X.Y"; a rerun reuses that commit.
-# Before preparing, it runs the tests and scripts/anim/check.sh (SKIP_ANIM_CHECK=1 skips the animation check,
-# SKIP_TESTS=1 the tests).
+# Before preparing, it runs the tests (SKIP_TESTS=1 skips them). Animations are not checked here: record the
+# release afterwards with `just anim-record vX.Y`, which keeps its numbers in benchmarks/ to compare releases by.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:-}"
@@ -75,16 +75,9 @@ if [[ -z "$prepared" ]]; then
     echo "==> Testing before preparing $version"
     swift test --jobs 4
   fi
-  # Animations against the last release, on this Mac's screen: see scripts/anim/README.md.
-  if [[ -z "${SKIP_ANIM_CHECK:-}" ]]; then
-    echo "==> Checking animations against $latest (takes over the screen for a quarter of an hour; SKIP_ANIM_CHECK=1 skips)"
-    # What this build measures is kept as the release's, for the next one to be compared with (scripts/anim/store.py).
-    RECORD_AS="$tag" scripts/anim/check.sh
-    git add benchmarks
-  fi
   sed -i '' "s/^## Unreleased\$/## $version/" CHANGELOG.md
   sed -i '' "s/^version: \".*\"\$/version: \"$version\"/" docs/_config.yml
-  git commit -q -m "Release $version" CHANGELOG.md docs/_config.yml $([[ -z "${SKIP_ANIM_CHECK:-}" ]] && echo benchmarks)
+  git commit -q -m "Release $version" CHANGELOG.md docs/_config.yml
   git push -q origin HEAD:main
   echo "==> Prepared and pushed Release $version"
 fi
@@ -121,3 +114,4 @@ gh release upload "$tag" -R "$repo" dist/scuttle.app.zip dist/appcast.xml dist/s
 gh release edit "$tag" -R "$repo" --draft=false --latest
 echo "==> https://github.com/$repo/releases/tag/$tag"
 update_tap
+echo "==> To keep this release's animation numbers: just anim-record $tag (takes over the screen for a quarter of an hour)"

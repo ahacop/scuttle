@@ -301,15 +301,16 @@ Two layers keep animations from getting worse:
   hundred commands and measures of a check would fail every one. The slides between workspaces (`slide`,
   `slide-windows`, `slide-more`) are held to what `slide.py` fails, not to the release, which may do them too.
   `fullscreen` is recorded and fails nothing: `switch.py` has nothing it fails on. An animation the release did and
-  this build can't fails. It exits non-zero on failure, and `scripts/release.sh` runs it before preparing a
-  release (`SKIP_ANIM_CHECK=1` skips it), keeping this build's numbers as the new release's. About a quarter of an
-  hour with three runs. Afterwards the scuttle that was running is started again. `BASE=<tag>` compares with
+  this build can't fails. It exits non-zero on failure. A release does not run it: it is for when you want to
+  know before one, such as after a refactor. About a quarter of an hour with three runs. Afterwards the scuttle that was running is started again. `BASE=<tag>` compares with
   another release, `HEAD_APP` checks another bundle.
 
 ## The benchmarks kept of each release
 
 `benchmarks/<setup>/<version>.json`, in git (`store.py`). A release is recorded once on a setup and compared with
-from then on, so a check or a release records one build, not two.
+from then on, so a check records one build, not two. Nothing holds a release back on these numbers: after
+`scripts/release.sh` has published one, `just anim-record vX.Y` records it and you commit the file, and
+`just anim-compare v0.24 vX.Y` shows what got better or worse since.
 
 - **The setup is part of the path**: the Mac's model, its macOS, the main display's size, rate and scale, and
   `measures.VERSION`, which goes up by hand when what a measure means changes. Numbers made on another setup are

@@ -16,8 +16,6 @@
 #
 # HEAD_APP: the build to check. Default: build/scuttle.app, bundled here first.
 # BASE: the release to compare with. Default: the latest on GitHub.
-# RECORD_AS: a version to keep this build's numbers under if the check passes, as release.sh does for the release
-#   it is about to cut: benchmarks/<setup>/<RECORD_AS>.json.
 # OUT: where this build's numbers and the report go. Default: build/anim-check/<date>.
 # To record two builds in turns instead, as this did before the store, use ab.sh.
 set -uo pipefail
@@ -65,14 +63,9 @@ fi
 "$here/record.sh" "$base" --runs "$runs" || exit $?
 
 echo "==> this build"
-"$here/record.sh" head --app "$HEAD_APP" --as "${RECORD_AS:-head}" --file "$out/head.json" --runs "$runs" || exit $?
+"$here/record.sh" head --app "$HEAD_APP" --as head --file "$out/head.json" --runs "$runs" || exit $?
 
 python3 "$here/check.py" --store "$base_file" "$out/head.json" ${session[@]+"${session[@]}"} | tee "$out/check.txt"
 status=${PIPESTATUS[0]}
 python3 "$here/report.py" --store "$base_file" "$out/head.json" "$out" || true
-if [[ $status == 0 && -n "${RECORD_AS:-}" ]]; then
-  kept="$(dirname "$base_file")/$RECORD_AS.json"
-  cp "$out/head.json" "$kept"
-  echo "==> kept as $kept"
-fi
 exit "$status"

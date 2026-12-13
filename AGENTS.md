@@ -46,7 +46,8 @@ Check claims about features against this list and the docs, not against other ti
   `ANIMATION=<name> scripts/anim/ab.sh`, which leaves a `report.html` of numbers, paths and frames. `just anim-check`
   records this build and compares it with the last release's numbers, kept in `benchmarks/<setup>/<version>.json`
   (a setup is the Mac, its macOS, the display and the harness's `measures.VERSION`); `just anim-record <version>`
-  records any release there, noting what doesn't apply to it. After changing what a measure means, raise
+  records any release there, noting what doesn't apply to it, and `just anim-compare <version> <version>` compares
+  two of them. A release does not run the check: it is recorded afterwards, for the record. After changing what a measure means, raise
   `measures.VERSION` in the same change.
 - Before a session that records with nobody at the Mac, have the user run `just anim-ready` (or run it while they
   watch) until it prints `READY`: it makes macOS ask for Screen Recording then, not mid-session. A run that exits 76
