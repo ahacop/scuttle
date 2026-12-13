@@ -1,9 +1,11 @@
 build:
     swift build --jobs 4
 
+# The Swift tests, the script tests CI runs too, and those that need ffmpeg, which CI does not run.
 test:
     swift test --jobs 4
     python3 -m unittest discover -s scripts/tests -v
+    python3 -m unittest discover -s scripts/tests-ffmpeg -v
 
 bundle *flags:
     scripts/bundle.sh {{flags}}

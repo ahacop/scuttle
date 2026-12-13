@@ -3,7 +3,6 @@ import contextlib
 import csv
 import io
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -516,44 +515,28 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(manifest.workspaces_of(anim / "scenario.txt"), set())
 
 
+def write_checked_run(intruders=(), said=""):
+    """A run as valid.py reads one, without its recording: the windows that came up over it as `(owner, first,
+    last, at_start)` and what scuttle said meanwhile."""
+    d = Path(tempfile.mkdtemp())
+    write_run(d)
+    with open(d / "intruders.csv", "w") as f:
+        f.write("id,owner,name,layer,x,y,width,height,first,last,at_start\n")
+        for owner, first, last, at_start in intruders:
+            f.write(f"7,{owner},,8,100,100,420,180,{first},{last},{'true' if at_start else 'false'}\n")
+    (d / "scuttle-said.log").write_text(said)
+    return d
+
+
 class ValidTests(unittest.TestCase):
-    """valid.py: a run with something else on screen than the animation is not counted."""
-
-    def run_with(self, intruders=(), said="", video=True):
-        d = Path(tempfile.mkdtemp())
-        write_run(d)
-        with open(d / "intruders.csv", "w") as f:
-            f.write("id,owner,name,layer,x,y,width,height,first,last,at_start\n")
-            for owner, first, last, at_start in intruders:
-                f.write(f"7,{owner},,8,100,100,420,180,{first},{last},{'true' if at_start else 'false'}\n")
-        (d / "scuttle-said.log").write_text(said)
-        if video:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=60:d=1.2", str(d / "screen.mp4")], check=True)
-        return d
-
-    def test_a_clean_run_is_counted(self):
-        self.assertEqual(valid.problems(self.run_with()), [])
-
-    def test_a_prompt_that_came_up_during_the_run_is_not(self):
-        found = valid.problems(self.run_with([("universalAccessAuthWarn", 1.2, 1.9, False)]))
-        self.assertEqual(len(found), 1)
-        self.assertIn("universalAccessAuthWarn", found[0])
-
-    def test_a_prompt_left_up_from_the_run_before_is_not_either(self):
-        self.assertEqual(len(valid.problems(self.run_with([("UserNotificationCenter", 1.0, 1.0, True)]))), 1)
-
-    def test_a_window_gone_within_a_few_frames_is_let_be(self):
-        self.assertEqual(valid.problems(self.run_with([("Finder", 1.2, 1.3, False)])), [])
-
-    def test_scuttle_without_screen_recording_is_not_counted(self):
-        said = "10:00:00.000 slide: workspace-switch = 'slide' needs Screen Recording; switching instantly until scuttle has it and is reopened\n"
-        self.assertIn("scuttle has no Screen Recording grant", valid.problems(self.run_with(said=said))[0])
+    """valid.py: a run that can't be counted is not. The tests that need a recording, and so ffmpeg, are in
+    scripts/tests-ffmpeg, which CI does not run."""
 
     def test_a_run_without_a_recording_is_not_counted(self):
-        self.assertIn("no recording", valid.problems(self.run_with(video=False))[0])
+        self.assertIn("no recording", valid.problems(write_checked_run())[0])
 
     def test_an_invalid_run_has_no_measures(self):
-        d = self.run_with()
+        d = write_checked_run()
         (d / "invalid.txt").write_text("a window of SecurityAgent came up during the run for 9.0 s\n")
         self.assertIsNone(measures.load(d))
         with self.assertRaises(SystemExit):

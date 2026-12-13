@@ -37,8 +37,9 @@ Check claims about features against this list and the docs, not against other ti
 
 ## Working here
 
-- `just build`, `just test` (Swift tests and `scripts/tests`), `IDENTITY=<hash> scripts/bundle.sh` for a signed
-  bundle that keeps its Accessibility grant.
+- `just build`, `just test` (Swift tests, `scripts/tests` and `scripts/tests-ffmpeg`), `IDENTITY=<hash>
+  scripts/bundle.sh` for a signed bundle that keeps its Accessibility grant. CI runs `scripts/tests` and has no
+  ffmpeg: a test that needs ffmpeg or ffprobe goes in `scripts/tests-ffmpeg`.
 - Animation performance is measured with `scripts/anim` (see its README). Recordings take over the screen and need
   it unlocked and left alone. While working on one behaviour, record and measure only it with `just anim <name>`
   (`presets`, `retarget`, `resize`, `scroll`, `swap`, `open`, `float`, `scuttle-fullscreen`, `drag`, `fullscreen`,
