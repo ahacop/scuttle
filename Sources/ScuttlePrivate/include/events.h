@@ -75,6 +75,11 @@ CGRect scuttle_window_frame(uint32_t windowID);
 // asked (a window delegate's, or a terminal's whole characters) is not here.
 NSDictionary<NSNumber *, NSArray<NSNumber *> *> *scuttle_window_size_limits(NSArray<NSNumber *> *windowIDs);
 
+// How opaque the window server draws each window now, 0 to 1, by window id, in one round trip. An app changes it
+// on every frame while it fades a window in or out, as AppKit does for a quarter of a second when a window is
+// ordered out, and the window server sends no event for it: whoever needs it asks. A window that has gone is left out.
+NSDictionary<NSNumber *, NSNumber *> *scuttle_window_alphas(NSArray<NSNumber *> *windowIDs);
+
 // Every window on every Space, minimized included, filtered like scuttle_space_window_ids.
 NSArray<NSNumber *> *scuttle_all_window_ids(void);
 

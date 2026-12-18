@@ -217,6 +217,9 @@ new one. Columns given a width of their own keep it.
 ## `[borders]`
 
 The focused window is marked by a border in a different color.
+A window that is on screen but fully transparent, as some apps keep one, has no
+border until it can be seen, and a window fading out as it closes loses its border
+as it fades.
 
 <div class="wide-table" markdown="1">
 

@@ -34,7 +34,8 @@ final class BorderWindow {
     private var scale = 0.0
     private var spaceID: SpaceID?
     private var drawn: Look?
-    private var isShown = false
+    /// Whether the border is on screen now.
+    private(set) var isShown = false
     /// The window's size when the border was last tracked, to tell a size still changing from one that has arrived.
     private var tracked: CGSize?
 

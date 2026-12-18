@@ -157,6 +157,21 @@ int scuttle_window_corner_radius(uint32_t windowID)
     return radius;
 }
 
+NSDictionary<NSNumber *, NSNumber *> *scuttle_window_alphas(NSArray<NSNumber *> *windowIDs)
+{
+    NSMutableDictionary *alphas = [NSMutableDictionary dictionary];
+    if (windowIDs.count == 0) return alphas;
+    CFTypeRef query = SLSWindowQueryWindows(scuttle_connection(), (__bridge CFArrayRef)windowIDs, (int)windowIDs.count);
+    if (!query) return alphas;
+    CFTypeRef iterator = SLSWindowQueryResultCopyWindows(query);
+    while (iterator && SLSWindowIteratorAdvance(iterator)) {
+        alphas[@(SLSWindowIteratorGetWindowID(iterator))] = @(SLSWindowIteratorGetAlpha(iterator));
+    }
+    if (iterator) CFRelease(iterator);
+    CFRelease(query);
+    return alphas;
+}
+
 extern void SLSWindowIteratorGetConstraints(CFTypeRef iterator, CGSize *minimum, CGSize *maximum, CGSize *tile);
 
 NSDictionary<NSNumber *, NSArray<NSNumber *> *> *scuttle_window_size_limits(NSArray<NSNumber *> *windowIDs)

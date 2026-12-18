@@ -19,6 +19,7 @@ extern uint32_t SLSWindowIteratorGetWindowID(CFTypeRef iterator);
 extern uint64_t SLSWindowIteratorGetTags(CFTypeRef iterator);
 extern uint64_t SLSWindowIteratorGetAttributes(CFTypeRef iterator);
 extern int SLSWindowIteratorGetLevel(CFTypeRef iterator);
+extern float SLSWindowIteratorGetAlpha(CFTypeRef iterator);
 
 // Moves scuttle's own border windows only. PLAN.md: never a fallback for the bridged move of other apps' windows.
 extern void SLSMoveWindowsToManagedSpace(int cid, CFArrayRef window_list, uint64_t sid);

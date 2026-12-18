@@ -43,6 +43,15 @@ func windowFrame(_ id: WindowID) -> CGRect {
     scuttle_window_frame(id.rawValue)
 }
 
+/// How opaque each window is drawn now, 0 to 1, in one round trip. A window that is gone has none. No event says
+/// that it changed.
+func windowAlphas(_ ids: some Sequence<WindowID>) -> [WindowID: Double] {
+    let alphas = scuttle_window_alphas(ids.map { NSNumber(value: $0.rawValue) })
+    return Dictionary(uniqueKeysWithValues: alphas.compactMap { id, alpha in
+        WindowID(nonZero: id.uint32Value).map { ($0, alpha.doubleValue) }
+    })
+}
+
 /// Every window the window server lists.
 func allWindowIDs() -> [WindowID] {
     scuttle_all_window_ids().compactMap { WindowID(nonZero: $0.uint32Value) }

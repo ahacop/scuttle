@@ -26,6 +26,10 @@ final class BorderManager {
     /// Windows the Dock is minimizing or restoring, by the Space it holds them on meanwhile. WindowServer calls a
     /// window minimized only once its animation ends, and visible as soon as the one back begins.
     private var inDock: [SpaceID: Set<WindowID>] = [:]
+    /// Windows that are shown but too transparent to see, which have no border until they can be seen.
+    private var fades = BorderFades()
+    /// Reads the opacity of the ringed and the faded windows while there are any: no event tells of it.
+    private var fadeWatch: Timer?
     private let decorates: (Window, Borders) -> Bool
     /// Whether scuttle is animating the window: its border is then the tracker's, which keeps it on the window
     /// from its own thread, frame by frame.
@@ -43,7 +47,10 @@ final class BorderManager {
         syncAll()
     }
 
-    deinit { tracker.removeAll() }
+    deinit {
+        tracker.removeAll()
+        fadeWatch?.invalidate()
+    }
 
     /// The display model changed. It also hears of Space changes WindowServer sends no event for (a swipe posted
     /// by another process, caught by its poll or an NSWorkspace notification), so borders follow it rather than
@@ -98,8 +105,7 @@ final class BorderManager {
         if let window = event.window {
             if event.isRemoval {
                 // Released now, not at the flush: WindowServer can reuse the id before then.
-                tracker.remove(window.id)
-                borders[window.id] = nil
+                release(window.id)
             } else if event.kind == .windowReorder {
                 // A border is ordered next to its target once, so a window raised later lands on top of every
                 // border below it: an app's activation, or scuttle raising windows into order, buries the
@@ -125,10 +131,7 @@ final class BorderManager {
         let ids = Set(spaceWindows(space, includingMinimized: true))
         guard !ids.isEmpty else { return }
         inDock[space] = ids
-        for id in ids {
-            tracker.remove(id)
-            borders[id]?.hide()
-        }
+        ids.forEach(hide)
     }
 
     /// The front window has had its moment after a change of front app or window order. This look stands for one
@@ -204,10 +207,7 @@ final class BorderManager {
     func missionControlChanged() { syncAll() }
 
     private func syncAll() {
-        for id in borders.keys where model.windows[id] == nil {
-            tracker.remove(id)
-            borders[id] = nil
-        }
+        for id in borders.keys where model.windows[id] == nil { release(id) }
         for window in model.windows.values { sync(window) }
     }
 
@@ -218,18 +218,18 @@ final class BorderManager {
             let color = window.id == focusedID ? config.activeColor : config.inactiveColor
             return tracker.restyle(window.id, color: color, config: config)
         }
-        guard config.enabled, window.isDocument, decorates(window, config) else {
-            tracker.remove(window.id)
-            borders[window.id] = nil
-            return
-        }
+        guard config.enabled, window.isDocument, decorates(window, config) else { return release(window.id) }
         // Minimized windows land here too (they are still documents, just not visible), so the border hides.
         guard window.isShown, window.spaceID.map(visibleSpaces.contains) == true,
               !MissionControl.shared.active, !inDock.values.contains(where: { $0.contains(window.id) }) else {
-            tracker.remove(window.id)
-            borders[window.id]?.hide()
-            return
+            fades.forget(window.id)
+            return hide(window.id)
         }
+        // A border about to appear is for a window that can be seen: one drawn at no opacity gets it when it is.
+        // A border already up is looked after by `checkFades`.
+        if borders[window.id]?.isShown != true { _ = fades.note(windowAlphas([window.id]), of: [window.id]) }
+        watchFades()
+        guard !fades.isFaded(window.id) else { return hide(window.id) }
         let color = window.id == focusedID ? config.activeColor : config.inactiveColor
         let border = borders[window.id] ?? BorderWindow(target: window.id)
         borders[window.id] = border
@@ -241,6 +241,41 @@ final class BorderManager {
         // Done moving: the border is the main thread's again, placed where the window came to rest.
         tracker.remove(window.id)
         if !border.update(window, color: color, config: config) { settle(window.id) }
+    }
+
+    /// Lets go of a window's border for good: the window is gone, or is not one that has a border.
+    private func release(_ id: WindowID) {
+        tracker.remove(id)
+        borders[id] = nil
+        fades.forget(id)
+    }
+
+    /// Takes a window's border off the screen, to be shown again when its window is.
+    private func hide(_ id: WindowID) {
+        tracker.remove(id)
+        borders[id]?.hide()
+    }
+
+    private func watchFades() {
+        guard fadeWatch == nil else { return }
+        let watch = Timer(timeInterval: BorderFades.interval, repeats: true) { [weak self] _ in self?.checkFades() }
+        watch.tolerance = BorderFades.interval / 4
+        RunLoop.main.add(watch, forMode: .common)
+        fadeWatch = watch
+    }
+
+    /// Hides the borders of windows that have faded since the last look, moving ones too, and shows those of windows
+    /// that are back. With no border up and no window faded there is nothing to read, until the next border is shown.
+    private func checkFades() {
+        let watched = borders.filter { $0.value.isShown }.map(\.key) + fades.faded
+        guard !watched.isEmpty else {
+            fadeWatch?.invalidate()
+            fadeWatch = nil
+            return
+        }
+        let changes = fades.note(windowAlphas(watched), of: watched)
+        changes.faded.forEach(hide)
+        sync(changes.back)
     }
 
     /// A border stretched for a size on its way is drawn for the size once it holds: asked again a moment later, when
