@@ -97,3 +97,52 @@ extension Sequence where Element: Hashable {
         Dictionary(enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
+
+/// Tells a raise that changed nothing from one worth making. macOS puts a raised window of an app that is not
+/// active below the active app's front window, so a floating window behind the focused tile of another app can't be
+/// raised over it: the order comes back as it was, the raise is asked for again, and each one flashes the window
+/// over the tile's border. A raise is made once from an order, and again only after the order has changed.
+public struct FutileRaises {
+    private var last: (ids: [WindowID], order: [WindowID])?
+
+    public init() {}
+
+    /// Whether to raise `ids` with the windows stacked as `order`, front to back: not when the last raise was the
+    /// same one from the same order. An order that needs no raise, `ids` empty, forgets the last.
+    public mutating func allows(_ ids: [WindowID], from order: [WindowID]) -> Bool {
+        guard !ids.isEmpty else {
+            last = nil
+            return true
+        }
+        if let last, last.ids == ids, last.order == order { return false }
+        last = (ids, order)
+        return true
+    }
+}
+
+/// Decides each raise of a workspace's windows into order, so that nothing raises without `FutileRaises` having its
+/// say: the one place the windows to raise are worked out.
+public struct RaisePlan {
+    private var futile = FutileRaises()
+
+    public init() {}
+
+    /// The windows to raise now, back to front, for `layout` with `floating` kept in front of it and the windows
+    /// stacked as `current`, front to back. `front` is the window the layout puts on top and `owners` each
+    /// window's process. Empty when the order is right, or when the last raise was this one and changed nothing.
+    public mutating func raises(for layout: Layout, floating: [WindowID: CGRect], current: [WindowID],
+                                front: WindowID?, owners: [WindowID: Int32]) -> [WindowID] {
+        let stacked = layout.stacking(floating: floating, current: current)
+        var ids = stacked.raises(current: current)
+        guard futile.allows(ids, from: current.filter(Set(stacked.order).contains)), !ids.isEmpty else { return [] }
+        // Raising makes a window its app's key window, so the front window goes last when its app had another
+        // tile raised: it overlaps nothing (a column in view of a scrolling strip) and would lose focus
+        // otherwise. A floating window of its app stays above it: the front window is then not the app's
+        // focused one, as the caller keeps out floating windows of the app that has focus.
+        if let front, ids.last != front, let owner = owners[front],
+           ids.contains(where: { owners[$0] == owner && floating[$0] == nil }) {
+            ids = ids.filter { $0 != front } + [front]
+        }
+        return ids
+    }
+}

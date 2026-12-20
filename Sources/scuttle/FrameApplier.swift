@@ -20,6 +20,8 @@ final class FrameApplier {
     /// Windows written but not read back, already logged, so a window that stays unreadable is logged once.
     private var unreadable: Set<WindowID> = []
     private let raiseQueue = DispatchQueue(label: "scuttle.frames.raise")
+    /// Only on `raiseQueue`.
+    private var raisePlan = RaisePlan()
     /// A pass's raise waits for its slowest app, so a newer pass can raise first; the older one is then skipped.
     private let passes = LatestPasses()
     private let writes = FrameWrites()
@@ -155,16 +157,9 @@ final class FrameApplier {
             guard self.writes.allows(permit), passes.isLatest(pass, for: layout.order),
                   layout.stacking(floating: floating, current: []).hasOverlaps else { return }
             let current = onMain { windowOrder() }
-            var ids = layout.stacking(floating: floating, current: current).raises(current: current)
+            // Not a raise that left the order as it was the last time: see `FutileRaises`.
+            let ids = self.raisePlan.raises(for: layout, floating: floating, current: current, front: front, owners: pids)
             guard !ids.isEmpty else { return }
-            // Raising makes a window its app's key window, so the front window goes last when its app had another
-            // tile raised: it overlaps nothing (a column in view of a scrolling strip) and would lose focus
-            // otherwise. A floating window of its app stays above it: the front window is then not the app's
-            // focused one, as the caller keeps out floating windows of the app that has focus.
-            if let front, ids.last != front, let pid = pids[front],
-               ids.contains(where: { pids[$0] == pid && floating[$0] == nil }) {
-                ids = ids.filter { $0 != front } + [front]
-            }
             if Self.raisingKeepsFocus(ids, front: front, pids: pids) { self.raise(ids, pids: pids, permit: permit) }
         }
     }
