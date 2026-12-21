@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26
 
 - A window that can't be seen gets no border. Before, a window on screen but fully transparent had an empty ring drawn around it, and a window fading out as it closed kept its border for about 200 ms after it was gone from view.
 - The border of the focused window no longer flickers while a floating window of another app is behind it. scuttle kept trying to raise the floating window, which macOS doesn't allow over the front window of another app, about 22 times a second.
