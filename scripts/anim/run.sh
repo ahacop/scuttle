@@ -45,6 +45,9 @@ seconds="$(awk '/^sleep/{s+=$2} /^drag/{s+=1} END{print int(s+3)}' "$scenario")"
 # With APP set to a scuttle.app (such as build/scuttle.app), restart scuttle from it with its animation log on.
 if [[ -n "${APP:-}" ]]; then
   pkill -f "scuttle.app/Contents/MacOS/scuttle" || true
+  # Quitting restores windows first and can wait a second or more on an app that doesn't answer: a scuttle
+  # started before the old one is gone exits as already running.
+  for _ in $(seq 50); do pgrep -f "scuttle.app/Contents/MacOS/scuttle" >/dev/null || break; sleep 0.1; done
   sleep 0.8
   # Yours, with the borders and gaps the recording is read by: see config.py.
   python3 "$here/config.py" "$out/scuttle.toml" "animations.resize=${RESIZE:-glide}" ${CONFIG_SET:-}
